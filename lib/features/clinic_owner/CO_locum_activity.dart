@@ -414,6 +414,75 @@ class _ApplicationCard extends StatelessWidget {
   final COLocumApplication application;
   final bool hasJobEnded;
 
+    Future<void> _approveWithVacancyCheck() async {
+      final firestore = FirebaseFirestore.instance;
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final jobRef = firestore
+          .collection('job_postings')
+          .doc(application.jobId);
+
+      final applicationRef = firestore
+          .collection('applications')
+          .doc(application.id);
+
+      await firestore.runTransaction((transaction) async {
+        final jobSnapshot = await transaction.get(jobRef);
+        final applicationSnapshot = await transaction.get(applicationRef);
+
+        if (!jobSnapshot.exists || !applicationSnapshot.exists) {
+          throw Exception('Job or application not found.');
+        }
+
+        final job = jobSnapshot.data()!;
+        final applicationData = applicationSnapshot.data()!;
+
+        if (job['clinicOwnerId'] != user.uid ||
+            applicationData['clinicOwnerId'] != user.uid ||
+            applicationData['jobId'] != application.jobId) {
+          throw Exception('Unauthorized action.');
+        }
+
+        if (applicationData['status'] != 'pending') {
+          throw Exception('This application is no longer pending.');
+        }
+
+        if (job['status'] != 'available') {
+          throw Exception('This job is no longer available.');
+        }
+
+        final vacancies = job['vacancies'];
+        final filled = job['filledVacancies'];
+
+        if (vacancies is! int ||
+            filled is! int ||
+            vacancies < 1 ||
+            filled < 0) {
+          throw Exception('Invalid or missing vacancy information.');
+        }
+
+        if (filled >= vacancies) {
+          throw Exception('All vacancies have been filled.');
+        }
+
+        final newFilled = filled + 1;
+
+        transaction.update(applicationRef, {
+          'status': 'hired',
+        });
+
+        transaction.update(jobRef, {
+          'filledVacancies': newFilled,
+          'status': newFilled >= vacancies ? 'filled' : 'available',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    }
+
     Future<void> _updateApplicationStatus(
       BuildContext context,
       String newStatus,
@@ -546,12 +615,16 @@ class _ApplicationCard extends StatelessWidget {
       if (confirm != true || !context.mounted) return;
 
       try {
-        await FirebaseFirestore.instance
-            .collection('applications')
-            .doc(application.id)
-            .update({
-          'status': newStatus,
-        });
+        if (newStatus == 'hired') {
+          await _approveWithVacancyCheck();
+        } else {
+          await FirebaseFirestore.instance
+              .collection('applications')
+              .doc(application.id)
+              .update({
+            'status': newStatus,
+          });
+        }
 
         if (!context.mounted) return;
 
