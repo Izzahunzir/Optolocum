@@ -477,6 +477,7 @@ class _ApplicationCard extends StatelessWidget {
 
         transaction.update(jobRef, {
           'filledVacancies': newFilled,
+          'lastApprovedApplicationId': application.id,
           'status': newFilled >= vacancies ? 'filled' : 'available',
           'updatedAt': FieldValue.serverTimestamp(),
         });

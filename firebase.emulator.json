@@ -1,0 +1,14 @@
+{
+  "firestore": {
+    "rules": "firestore_rules_vacancy_draft.txt"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8081
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4000
+    }
+  }
+}
