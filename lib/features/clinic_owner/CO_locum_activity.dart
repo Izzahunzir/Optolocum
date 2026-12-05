@@ -3,6 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/application_service.dart';
+import '../../services/messaging_services.dart';
+import 'CO_messages.dart';
+import 'CO_notifications.dart';
 
 import 'CO_mainpage.dart';
 import 'CO_navigation.dart';
@@ -163,13 +166,12 @@ class COLocumActivity extends StatelessWidget {
                 final items = documents.where((doc) {
                   final data = doc.data();
 
-                final matchesStatus =
-                  data['status'] == storedStatus ||
-                  (status == COLocumActivityStatus.completed &&
-                    data['status'] == 'rejected');
+                  final matchesStatus =
+                      data['status'] == storedStatus ||
+                      (status == COLocumActivityStatus.completed &&
+                          data['status'] == 'rejected');
 
-                  final matchesJob =
-                    jobId == null || data['jobId'] == jobId;
+                  final matchesJob = jobId == null || data['jobId'] == jobId;
 
                   return matchesStatus && matchesJob;
                 }).toList();
@@ -321,44 +323,44 @@ class _FirestoreApplicationCard extends StatelessWidget {
     );
   }
 
-          bool _hasJobEnded(Map<String, dynamic>? job) {
-            if (job == null) return false;
+  bool _hasJobEnded(Map<String, dynamic>? job) {
+    if (job == null) return false;
 
-            final jobDate = job['jobDate'];
-            final endTime = job['endTime'];
+    final jobDate = job['jobDate'];
+    final endTime = job['endTime'];
 
-            if (jobDate is! Timestamp || endTime is! String) {
-              return false;
-            }
+    if (jobDate is! Timestamp || endTime is! String) {
+      return false;
+    }
 
-            final parts = endTime.split(':');
+    final parts = endTime.split(':');
 
-            if (parts.length != 2) return false;
+    if (parts.length != 2) return false;
 
-            final hour = int.tryParse(parts[0]);
-            final minute = int.tryParse(parts[1]);
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
 
-            if (hour == null ||
-                minute == null ||
-                hour < 0 ||
-                hour > 23 ||
-                minute < 0 ||
-                minute > 59) {
-                return false;
-              }
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return false;
+    }
 
-              final date = jobDate.toDate();
+    final date = jobDate.toDate();
 
-              final jobEndDateTime = DateTime(
-                  date.year,
-                  date.month,
-                  date.day,
-                  hour,
-                  minute,
-                );
+    final jobEndDateTime = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      hour,
+      minute,
+    );
 
-                return !DateTime.now().isBefore(jobEndDateTime);
-                }
+    return !DateTime.now().isBefore(jobEndDateTime);
+  }
 
   Widget _applicantCard(
     BuildContext context,
@@ -414,240 +416,263 @@ class _ApplicationCard extends StatelessWidget {
   final COLocumApplication application;
   final bool hasJobEnded;
 
-    Future<void> _approveWithVacancyCheck() async {
-      final firestore = FirebaseFirestore.instance;
-      final user = FirebaseAuth.instance.currentUser;
+  Future<void> _approveWithVacancyCheck() async {
+    final firestore = FirebaseFirestore.instance;
+    final user = FirebaseAuth.instance.currentUser;
 
-      if (user == null) {
-        throw Exception('Please sign in again.');
-      }
-
-      final jobRef = firestore
-          .collection('job_postings')
-          .doc(application.jobId);
-
-      final applicationRef = firestore
-          .collection('applications')
-          .doc(application.id);
-
-      await firestore.runTransaction((transaction) async {
-        final jobSnapshot = await transaction.get(jobRef);
-        final applicationSnapshot = await transaction.get(applicationRef);
-
-        if (!jobSnapshot.exists || !applicationSnapshot.exists) {
-          throw Exception('Job or application not found.');
-        }
-
-        final job = jobSnapshot.data()!;
-        final applicationData = applicationSnapshot.data()!;
-
-        if (job['clinicOwnerId'] != user.uid ||
-            applicationData['clinicOwnerId'] != user.uid ||
-            applicationData['jobId'] != application.jobId) {
-          throw Exception('Unauthorized action.');
-        }
-
-        if (applicationData['status'] != 'pending') {
-          throw Exception('This application is no longer pending.');
-        }
-
-        if (job['status'] != 'available') {
-          throw Exception('This job is no longer available.');
-        }
-
-        final vacancies = job['vacancies'];
-        final filled = job['filledVacancies'];
-
-        if (vacancies is! int ||
-            filled is! int ||
-            vacancies < 1 ||
-            filled < 0) {
-          throw Exception('Invalid or missing vacancy information.');
-        }
-
-        if (filled >= vacancies) {
-          throw Exception('All vacancies have been filled.');
-        }
-
-        final newFilled = filled + 1;
-
-        transaction.update(applicationRef, {
-          'status': 'hired',
-        });
-
-        transaction.update(jobRef, {
-          'filledVacancies': newFilled,
-          'lastApprovedApplicationId': application.id,
-          'status': newFilled >= vacancies ? 'filled' : 'available',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      });
+    if (user == null) {
+      throw Exception('Please sign in again.');
     }
 
-    Future<void> _updateApplicationStatus(
-      BuildContext context,
-      String newStatus,
-    ) async {
-      final user = FirebaseAuth.instance.currentUser;
+    final jobRef = firestore.collection('job_postings').doc(application.jobId);
 
-      if (user == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in again.')),
-        );
-        return;
+    final applicationRef = firestore
+        .collection('applications')
+        .doc(application.id);
+
+    await firestore.runTransaction((transaction) async {
+      final jobSnapshot = await transaction.get(jobRef);
+      final applicationSnapshot = await transaction.get(applicationRef);
+
+      if (!jobSnapshot.exists || !applicationSnapshot.exists) {
+        throw Exception('Job or application not found.');
       }
 
-      if (application.clinicOwnerId != user.uid) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unauthorized action.')),
-        );
-        return;
+      final job = jobSnapshot.data()!;
+      final applicationData = applicationSnapshot.data()!;
+
+      if (job['clinicOwnerId'] != user.uid ||
+          applicationData['clinicOwnerId'] != user.uid ||
+          applicationData['jobId'] != application.jobId) {
+        throw Exception('Unauthorized action.');
       }
 
-      // Validate job end time before marking as completed
-      if (newStatus == 'completed') {
-        try {
-          final jobSnapshot = await FirebaseFirestore.instance
-              .collection('job_postings')
-              .doc(application.jobId)
-              .get();
-
-          if (!context.mounted) return;
-
-          final job = jobSnapshot.data();
-
-          if (job == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Job information unavailable.'),
-              ),
-            );
-            return;
-          }
-
-          final jobDate = job['jobDate'];
-          final endTime = job['endTime'];
-
-          if (jobDate is! Timestamp || endTime is! String) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Invalid job schedule.'),
-              ),
-            );
-            return;
-          }
-
-          final parts = endTime.split(':');
-
-          if (parts.length != 2) return;
-
-          final hour = int.tryParse(parts[0]);
-          final minute = int.tryParse(parts[1]);
-
-          if (hour == null ||
-              minute == null ||
-              hour < 0 ||
-              hour > 23 ||
-              minute < 0 ||
-              minute > 59) {
-            return;
-          }
-
-          final date = jobDate.toDate();
-
-          final jobEnd = DateTime(
-            date.year,
-            date.month,
-            date.day,
-            hour,
-            minute,
-          );
-
-          if (DateTime.now().isBefore(jobEnd)) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('This job has not ended yet.'),
-              ),
-            );
-            return;
-          }
-        } catch (e) {
-          if (!context.mounted) return;
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Unable to verify job end time: $e'),
-            ),
-          );
-          return;
-        }
+      if (applicationData['status'] != 'pending') {
+        throw Exception('This application is no longer pending.');
       }
-      
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-            newStatus == 'hired'
-                ? 'Approve Application?'
-                : newStatus == 'completed'
-                    ? 'Mark Job as Completed?'
-                    : 'Reject Application?',
-          ),
-          content: Text(
-            newStatus == 'hired'
-                ? 'Are you sure you want to approve this locum?'
-                : newStatus == 'completed'
-                    ? 'Has this locum successfully completed the job?'
-                    : 'Are you sure you want to reject this application?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Confirm'),
-            ),
-          ],
-        ),
-      );
 
-      if (confirm != true || !context.mounted) return;
+      if (job['status'] != 'available') {
+        throw Exception('This job is no longer available.');
+      }
 
+      final vacancies = job['vacancies'];
+      final filled = job['filledVacancies'];
+
+      if (vacancies is! int || filled is! int || vacancies < 1 || filled < 0) {
+        throw Exception('Invalid or missing vacancy information.');
+      }
+
+      if (filled >= vacancies) {
+        throw Exception('All vacancies have been filled.');
+      }
+
+      final newFilled = filled + 1;
+
+      transaction.update(applicationRef, {'status': 'hired'});
+
+      transaction.update(jobRef, {
+        'filledVacancies': newFilled,
+        'lastApprovedApplicationId': application.id,
+        'status': newFilled >= vacancies ? 'filled' : 'available',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  Future<void> _updateApplicationStatus(
+    BuildContext context,
+    String newStatus,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Please sign in again.')));
+      return;
+    }
+
+    if (application.clinicOwnerId != user.uid) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Unauthorized action.')));
+      return;
+    }
+
+    // Validate job end time before marking as completed
+    if (newStatus == 'completed') {
       try {
-        if (newStatus == 'hired') {
-          await _approveWithVacancyCheck();
-        } else {
-          await FirebaseFirestore.instance
-              .collection('applications')
-              .doc(application.id)
-              .update({
-            'status': newStatus,
-          });
-        }
+        final jobSnapshot = await FirebaseFirestore.instance
+            .collection('job_postings')
+            .doc(application.jobId)
+            .get();
 
         if (!context.mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              newStatus == 'hired'
-                  ? 'Application approved successfully!'
-                  : newStatus == 'completed'
-                      ? 'Job marked as completed successfully!'
-                      : 'Application rejected successfully!',
-            ),
-          ),
-        );  
+        final job = jobSnapshot.data();
+
+        if (job == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Job information unavailable.')),
+          );
+          return;
+        }
+
+        final jobDate = job['jobDate'];
+        final endTime = job['endTime'];
+
+        if (jobDate is! Timestamp || endTime is! String) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invalid job schedule.')),
+          );
+          return;
+        }
+
+        final parts = endTime.split(':');
+
+        if (parts.length != 2) return;
+
+        final hour = int.tryParse(parts[0]);
+        final minute = int.tryParse(parts[1]);
+
+        if (hour == null ||
+            minute == null ||
+            hour < 0 ||
+            hour > 23 ||
+            minute < 0 ||
+            minute > 59) {
+          return;
+        }
+
+        final date = jobDate.toDate();
+
+        final jobEnd = DateTime(date.year, date.month, date.day, hour, minute);
+
+        if (DateTime.now().isBefore(jobEnd)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('This job has not ended yet.')),
+          );
+          return;
+        }
       } catch (e) {
         if (!context.mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update application: $e')),
+          SnackBar(content: Text('Unable to verify job end time: $e')),
         );
+        return;
       }
     }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          newStatus == 'hired'
+              ? 'Approve Application?'
+              : newStatus == 'completed'
+              ? 'Mark Job as Completed?'
+              : 'Reject Application?',
+        ),
+        content: Text(
+          newStatus == 'hired'
+              ? 'Are you sure you want to approve this locum?'
+              : newStatus == 'completed'
+              ? 'Has this locum successfully completed the job?'
+              : 'Are you sure you want to reject this application?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !context.mounted) return;
+
+    try {
+      if (newStatus == 'hired') {
+        await _approveWithVacancyCheck();
+      } else {
+        await FirebaseFirestore.instance
+            .collection('applications')
+            .doc(application.id)
+            .update({'status': newStatus});
+      }
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newStatus == 'hired'
+                ? 'Application approved successfully!'
+                : newStatus == 'completed'
+                ? 'Job marked as completed successfully!'
+                : 'Application rejected successfully!',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to update application: $e')),
+      );
+    }
+  }
+
+  Future<void> _openConversation(BuildContext context) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == null || uid != application.clinicOwnerId) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Unauthorized action.')));
+      return;
+    }
+
+    try {
+      final service = MessagingService();
+
+      final conversationId = await service.getOrCreateConversation(
+        application.id,
+      );
+
+      if (!context.mounted) return;
+
+      if (FirebaseAuth.instance.currentUser?.uid != uid) {
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => COMessages(
+            conversation: COConversation(
+              id: conversationId,
+              clinicOwnerId: uid,
+              applicantName: application.name,
+              preview: '',
+              jobId: application.jobId,
+            ),
+            liveMessaging: true,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to open conversation. Please try again.'),
+        ),
+      );
+    }
+  }
 
   void _showLocumDetails(BuildContext context) {
     final applicant = application;
@@ -721,272 +746,264 @@ class _ApplicationCard extends StatelessWidget {
     );
   }
 
-  
-@override
-Widget build(BuildContext context) {
-  final applicant = application;
+  @override
+  Widget build(BuildContext context) {
+    final applicant = application;
 
-  Widget detail(IconData icon, String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 19, color: Colors.grey),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 66,
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF777777),
+    Widget detail(IconData icon, String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 19, color: Colors.grey),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 66,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF777777)),
             ),
           ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+    );
+
+    Widget action(
+      String label,
+      IconData icon,
+      Color color,
+      ValueChanged<COLocumApplication>? callback,
+    ) => OutlinedButton.icon(
+      onPressed: callback == null ? null : () => callback(application),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        side: BorderSide(
+          color: callback == null ? Colors.grey.shade300 : color,
         ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontSize: 13),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget action(
-    String label,
-    IconData icon,
-    Color color,
-    ValueChanged<COLocumApplication>? callback,
-  ) => OutlinedButton.icon(
-    onPressed: callback == null
-        ? null
-        : () => callback(application),
-    style: OutlinedButton.styleFrom(
-      foregroundColor: color,
-      side: BorderSide(
-        color: callback == null ? Colors.grey.shade300 : color,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(5),
-      ),
-    ),
-    icon: Icon(icon, size: 18),
-    label: Text(label),
-  );
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+    );
 
-  return InkWell(
-    onTap: () => _showLocumDetails(context),
-    borderRadius: BorderRadius.circular(5),
-    child: Card(
-      color: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (applicant.timestamp.isNotEmpty)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  applicant.timestamp,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF666666),
-                  ),
-                ),
-              ),
-
-            const SizedBox(height: 8),
-
-            Row(
-              children: [
-                SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: ClipOval(
-                    child: applicant.avatarUrl == null
-                        ? const ColoredBox(
-                            color: Color(0xFFECEDF6),
-                            child: Icon(
-                              Icons.person,
-                              size: 36,
-                              color: Color(0xFF263C80),
-                            ),
-                          )
-                        : Image.network(
-                            applicant.avatarUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, error, stack) =>
-                                const Icon(Icons.person, size: 36),
-                          ),
-                  ),
-                ),
-
-                const SizedBox(width: 14),
-
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        applicant.name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-
-                      const SizedBox(height: 3),
-
-                      Text(
-                        applicant.qualification,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF666666),
-                        ),
-                      ),
-
-                      const SizedBox(height: 3),
-
-                      // Rejected application status
-                      if (applicant.isRejected) ...[
-                        const SizedBox(height: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            'Rejected',
-                            style: TextStyle(
-                              color: Colors.red.shade700,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                      ],
-
-                      // Completed application status
-                      if (applicant.status ==
-                              COLocumActivityStatus.completed &&
-                          !applicant.isRejected) ...[
-                        const SizedBox(height: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            'Completed',
-                            style: TextStyle(
-                              color: Colors.green.shade700,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                      ],
-
-                      if (applicant.rating != null)
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.star,
-                              size: 15,
-                              color: Color(0xFFFFBC00),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                '${applicant.rating!.toStringAsFixed(1)} (${applicant.reviewCount} reviews)',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF666666),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 28),
-
-            detail(
-              Icons.calendar_today_outlined,
-              'Job Date',
-              applicant.jobDate,
-            ),
-            detail(Icons.access_time, 'Time', applicant.time),
-            detail(
-              Icons.location_on_outlined,
-              'Location',
-              applicant.location,
-            ),
-            detail(
-              Icons.description_outlined,
-              'Position',
-              applicant.position,
-            ),
-
-            const SizedBox(height: 8),
-
-            // Pending: Approve / Reject
-            if (applicant.status == COLocumActivityStatus.pending)
-              Row(
-                children: [
-                  Expanded(
-                    child: action(
-                      'Reject',
-                      Icons.close,
-                      Colors.red,
-                      (_) => _updateApplicationStatus(
-                        context,
-                        'rejected',
-                      ),
+    return InkWell(
+      onTap: () => _showLocumDetails(context),
+      borderRadius: BorderRadius.circular(5),
+      child: Card(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (applicant.timestamp.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    applicant.timestamp,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF666666),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                ),
+
+              const SizedBox(height: 8),
+
+              Row(
+                children: [
+                  SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: ClipOval(
+                      child: applicant.avatarUrl == null
+                          ? const ColoredBox(
+                              color: Color(0xFFECEDF6),
+                              child: Icon(
+                                Icons.person,
+                                size: 36,
+                                color: Color(0xFF263C80),
+                              ),
+                            )
+                          : Image.network(
+                              applicant.avatarUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, error, stack) =>
+                                  const Icon(Icons.person, size: 36),
+                            ),
+                    ),
+                  ),
+
+                  const SizedBox(width: 14),
+
                   Expanded(
-                    child: action(
-                      'Approve',
-                      Icons.check,
-                      const Color(0xFF00A83B),
-                      (_) => _updateApplicationStatus(
-                        context,
-                        'hired',
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          applicant.name,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+
+                        const SizedBox(height: 3),
+
+                        Text(
+                          applicant.qualification,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF666666),
+                          ),
+                        ),
+
+                        const SizedBox(height: 3),
+
+                        // Rejected application status
+                        if (applicant.isRejected) ...[
+                          const SizedBox(height: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              'Rejected',
+                              style: TextStyle(
+                                color: Colors.red.shade700,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                        ],
+
+                        // Completed application status
+                        if (applicant.status ==
+                                COLocumActivityStatus.completed &&
+                            !applicant.isRejected) ...[
+                          const SizedBox(height: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              'Completed',
+                              style: TextStyle(
+                                color: Colors.green.shade700,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                        ],
+
+                        if (applicant.rating != null)
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.star,
+                                size: 15,
+                                color: Color(0xFFFFBC00),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  '${applicant.rating!.toStringAsFixed(1)} (${applicant.reviewCount} reviews)',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF666666),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
                   ),
                 ],
-              )
-              else
-                action(
-                  'Message',
-                  Icons.chat_bubble_outline,
-                  const Color(0xFF263C80),
-                  null,
+              ),
+
+              const SizedBox(height: 28),
+
+              detail(
+                Icons.calendar_today_outlined,
+                'Job Date',
+                applicant.jobDate,
+              ),
+              detail(Icons.access_time, 'Time', applicant.time),
+              detail(
+                Icons.location_on_outlined,
+                'Location',
+                applicant.location,
+              ),
+              detail(
+                Icons.description_outlined,
+                'Position',
+                applicant.position,
+              ),
+
+              const SizedBox(height: 8),
+
+              // Pending: Approve / Reject
+              if (applicant.status == COLocumActivityStatus.pending)
+                Row(
+                  children: [
+                    Expanded(
+                      child: action(
+                        'Reject',
+                        Icons.close,
+                        Colors.red,
+                        (_) => _updateApplicationStatus(context, 'rejected'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: action(
+                        'Approve',
+                        Icons.check,
+                        const Color(0xFF00A83B),
+                        (_) => _updateApplicationStatus(context, 'hired'),
+                      ),
+                    ),
+                  ],
                 ),
+              const SizedBox(height: 8),
+
+              if (applicant.status == COLocumActivityStatus.current) ...[
+                action(
+                  'Mark as Completed',
+                  Icons.check_circle_outline,
+                  const Color(0xFF00A83B),
+                  hasJobEnded
+                      ? (_) => _updateApplicationStatus(context, 'completed')
+                      : null,
+                ),
+                const SizedBox(height: 8),
+              ],
+
+              action(
+                'Message',
+                Icons.chat_bubble_outline,
+                const Color(0xFF263C80),
+                (_) => _openConversation(context),
+              ),
             ],
           ),
         ),

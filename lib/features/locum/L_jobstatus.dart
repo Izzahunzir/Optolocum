@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../services/messaging_services.dart';
+import 'L_notifications.dart';
+
 enum LocumJobStatus { hired, pending, rejected, completed }
 
 /// Update this list from the application service after a successful application.
@@ -29,7 +32,7 @@ class LocumJobApplication {
   final LocumJobStatus status;
 }
 
-    Stream<QuerySnapshot<Map<String, dynamic>>> locumApplicationsStream() {
+Stream<QuerySnapshot<Map<String, dynamic>>> locumApplicationsStream() {
   final user = FirebaseAuth.instance.currentUser;
 
   if (user == null) {
@@ -42,7 +45,7 @@ class LocumJobApplication {
       .snapshots();
 }
 
-    Future<Map<String, dynamic>?> getJobDetails(String jobId) async {
+Future<Map<String, dynamic>?> getJobDetails(String jobId) async {
   final doc = await FirebaseFirestore.instance
       .collection('job_postings')
       .doc(jobId)
@@ -81,14 +84,14 @@ class LJobStatus extends StatelessWidget {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
-                    child: Text('Error loading applications: ${snapshot.error}'),
+                    child: Text(
+                      'Error loading applications: ${snapshot.error}',
+                    ),
                   );
                 }
 
                 if (!snapshot.hasData) {
-                  return const Center(
-                    child: CircularProgressIndicator(),
-                  );
+                  return const Center(child: CircularProgressIndicator());
                 }
 
                 final applications = snapshot.data!.docs;
@@ -138,9 +141,7 @@ class LJobStatus extends StatelessWidget {
                         status: status,
                       );
                     }),
-                  ).then(
-                    (jobs) => jobs.whereType<LocumJobApplication>().toList(),
-                  ),
+                  ).then((jobs) => jobs.whereType<LocumJobApplication>().toList()),
                   builder: (context, jobSnapshot) {
                     if (jobSnapshot.hasError) {
                       return Center(
@@ -151,9 +152,7 @@ class LJobStatus extends StatelessWidget {
                     }
 
                     if (!jobSnapshot.hasData) {
-                      return const Center(
-                        child: CircularProgressIndicator(),
-                      );
+                      return const Center(child: CircularProgressIndicator());
                     }
 
                     final jobs = jobSnapshot.data!;
@@ -163,16 +162,14 @@ class LJobStatus extends StatelessWidget {
                         _ApplicationList(
                           jobs: jobs
                               .where(
-                                (job) =>
-                                    job.status != LocumJobStatus.completed,
+                                (job) => job.status != LocumJobStatus.completed,
                               )
                               .toList(),
                         ),
                         _ApplicationList(
                           jobs: jobs
                               .where(
-                                (job) =>
-                                    job.status == LocumJobStatus.completed,
+                                (job) => job.status == LocumJobStatus.completed,
                               )
                               .toList(),
                           completed: true,
@@ -189,7 +186,6 @@ class LJobStatus extends StatelessWidget {
     );
   }
 }
-
 
 class _ApplicationList extends StatelessWidget {
   const _ApplicationList({required this.jobs, this.completed = false});
@@ -252,6 +248,51 @@ class _ApplicationCard extends StatelessWidget {
       ],
     ),
   );
+
+  Future<void> _openConversation(BuildContext context) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == null) {
+      return;
+    }
+
+    try {
+      final service = MessagingService();
+
+      final conversationId = await service.getOrCreateConversation(job.id);
+
+      if (!context.mounted) return;
+
+      if (FirebaseAuth.instance.currentUser?.uid != uid) {
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: SafeArea(
+              child: LNotifications(
+                initialConversation: LocumConversation(
+                  id: conversationId,
+                  name: job.clinic.isNotEmpty ? job.clinic : 'Clinic Owner',
+                  preview: '',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to open conversation. Please try again.'),
+        ),
+      );
+    }
+  }
 
   void _showDetails(BuildContext context) {
     showModalBottomSheet<void>(
@@ -404,6 +445,20 @@ class _ApplicationCard extends StatelessWidget {
           ),
           _line(Icons.person_outline, job.owner),
           _line(Icons.phone_outlined, job.phone),
+          const SizedBox(height: 8),
+
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _openConversation(context),
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: const Text('Message'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF237F7D),
+                side: const BorderSide(color: Color(0xFF237F7D)),
+              ),
+            ),
+          ),
           Center(
             child: TextButton(
               onPressed: () => _showDetails(context),
