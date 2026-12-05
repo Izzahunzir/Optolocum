@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/messaging_services.dart';
+import '../../services/notification_service.dart';
 import '../../services/application_service.dart';
 
 import 'CO_navigation.dart';
@@ -63,6 +64,9 @@ class CONotifications extends StatefulWidget {
 
 class _CONotificationsState extends State<CONotifications> {
   final _nameStreams = <String, Stream<ApplicantSummary>>{};
+  final _notificationService = NotificationService();
+  final _markingNotifications = <String>{};
+  Stream<List<AppNotification>>? _notificationStream;
   late final String? _uid;
   late final Stream<List<ChatConversation>>? _stream;
 
@@ -70,6 +74,9 @@ class _CONotificationsState extends State<CONotifications> {
   void initState() {
     super.initState();
     _uid = FirebaseAuth.instance.currentUser?.uid;
+    if (_uid != null) {
+      _notificationStream = _notificationService.watchMyNotifications();
+    }
     _stream = _uid == null
         ? null
         : MessagingService().watchMyConversations(isClinicOwner: true);
@@ -77,42 +84,72 @@ class _CONotificationsState extends State<CONotifications> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<ChatConversation>>(
-      stream: _stream,
-      builder: (context, snapshot) {
-        final uid = _uid;
-        final active =
-            uid != null && FirebaseAuth.instance.currentUser?.uid == uid;
-        final threads = uid == null || !active
-            ? <COConversation>[]
-            : (snapshot.data ?? <ChatConversation>[])
-                  .where((chat) => chat.clinicOwnerId == uid)
-                  .map(
-                    (chat) => COConversation(
-                      id: chat.id,
-                      clinicOwnerId: chat.clinicOwnerId,
-                      applicantName: 'Locum Applicant',
-                      jobId: chat.jobId,
-                      locumId: chat.locumId,
-                      preview: chat.lastMessage.isEmpty
-                          ? 'Start a conversation'
-                          : chat.lastMessage,
-                      isUnread: chat.isUnreadFor(uid),
-                    ),
-                  )
-                  .toList();
-        return _buildInbox(
-          context,
-          threads,
-          !active
-              ? 'Please log in to access messaging.'
-              : snapshot.hasError
-              ? 'Could not load conversations.'
-              : null,
-          active && !snapshot.hasError && !snapshot.hasData,
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, authSnapshot) {
+        return StreamBuilder<List<AppNotification>>(
+          stream: _notificationStream,
+          builder: (context, notificationSnapshot) {
+            return StreamBuilder<List<ChatConversation>>(
+              stream: _stream,
+              builder: (context, snapshot) {
+                final uid = _uid;
+                final active =
+                    uid != null && FirebaseAuth.instance.currentUser?.uid == uid;
+                final threads = uid == null || !active
+                    ? <COConversation>[]
+                    : (snapshot.data ?? <ChatConversation>[])
+                          .where((chat) => chat.clinicOwnerId == uid)
+                          .map(
+                            (chat) => COConversation(
+                              id: chat.id,
+                              clinicOwnerId: chat.clinicOwnerId,
+                              applicantName: 'Locum Applicant',
+                              jobId: chat.jobId,
+                              locumId: chat.locumId,
+                              preview: chat.lastMessage.isEmpty
+                                  ? 'Start a conversation'
+                                  : chat.lastMessage,
+                              isUnread: chat.isUnreadFor(uid),
+                            ),
+                          )
+                          .toList();
+                return _buildInbox(
+                  context,
+                  threads,
+                  !active
+                      ? 'Please log in to access messaging.'
+                      : snapshot.hasError
+                      ? 'Could not load conversations.'
+                      : null,
+                  active && !snapshot.hasError && !snapshot.hasData,
+                  notificationSnapshot,
+                );
+              },
+            );
+          },
         );
       },
     );
+  }
+
+  Future<void> _readNotification(AppNotification item) async {
+    if (_uid == null || FirebaseAuth.instance.currentUser?.uid != _uid ||
+        item.recipientId != _uid || item.isRead ||
+        !_markingNotifications.add(item.id)) {
+      return;
+    }
+    try {
+      await _notificationService.markAsRead(item.id);
+    } catch (_) {
+      if (mounted && FirebaseAuth.instance.currentUser?.uid == _uid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to mark notification as read.')),
+        );
+      }
+    } finally {
+      _markingNotifications.remove(item.id);
+    }
   }
 
   Widget _buildInbox(
@@ -120,15 +157,14 @@ class _CONotificationsState extends State<CONotifications> {
     List<COConversation> threads,
     String? messageError,
     bool loading,
+    AsyncSnapshot<List<AppNotification>> notificationSnapshot,
   ) {
-    final events = widget.notifications
-        .where(
-          (item) =>
-              _uid != null &&
-              FirebaseAuth.instance.currentUser?.uid == _uid &&
-              item.clinicOwnerId == _uid,
-        )
-        .toList();
+    final active = _uid != null && FirebaseAuth.instance.currentUser?.uid == _uid;
+    final events = !active || notificationSnapshot.hasError
+        ? <AppNotification>[]
+        : (notificationSnapshot.data ?? <AppNotification>[])
+            .where((item) => item.recipientId == _uid)
+            .toList();
     Widget empty(String text) => Center(
       child: Text(text, style: const TextStyle(color: Colors.grey)),
     );
@@ -212,20 +248,21 @@ class _CONotificationsState extends State<CONotifications> {
         ),
         body: TabBarView(
           children: [
-            events.isEmpty
+            !active
+                ? empty('Please sign in again')
+                : notificationSnapshot.hasError
+                ? empty('Unable to load notifications')
+                : !notificationSnapshot.hasData
+                ? const Center(child: CircularProgressIndicator())
+                : events.isEmpty
                 ? empty('No notifications yet')
-                : ListView(
-                    children: events
-                        .map(
-                          (item) => row(
-                            item.text,
-                            item.isUnread,
-                            widget.onNotificationTap == null
-                                ? null
-                                : () => widget.onNotificationTap!(item),
-                          ),
-                        )
-                        .toList(),
+                : ListView.builder(
+                    itemCount: events.length,
+                    itemBuilder: (context, index) {
+                      final item = events[index];
+                      return row(item.text, !item.isRead,
+                          () => _readNotification(item));
+                    },
                   ),
             messageError != null
                 ? empty(messageError)

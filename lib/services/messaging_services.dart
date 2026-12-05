@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'notification_service.dart';
+
 class ChatConversation {
   const ChatConversation({
     required this.id,
@@ -274,6 +276,21 @@ class MessagingService {
         'lastSenderId': uid,
         'lastMessageId': messageRef.id,
       });
+
+
+      NotificationService(
+        firestore: _firestore,
+        auth: _auth,
+      ).addMessageNotification(
+        transaction: transaction,
+        applicationId: conversation.applicationId,
+        jobId: conversation.jobId,
+        messageId: messageRef.id,
+        recipientId: uid == conversation.clinicOwnerId
+            ? conversation.locumId
+            : conversation.clinicOwnerId,
+        senderId: uid,
+      );
     });
   }
 

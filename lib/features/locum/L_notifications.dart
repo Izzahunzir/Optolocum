@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../services/messaging_services.dart';
+import '../../services/notification_service.dart';
 
 class LocumNotification {
   const LocumNotification({
@@ -61,10 +62,12 @@ class LNotifications extends StatefulWidget {
 class _LNotificationsState extends State<LNotifications> {
   static const _teal = Color(0xFF237F7D);
   final _input = TextEditingController();
-  final _readNotifications = <String>{};
   final _service = MessagingService();
   final _nameStreams =
       <String, Stream<DocumentSnapshot<Map<String, dynamic>>>>{};
+  final _notificationService = NotificationService();
+  final _markingNotifications = <String>{};
+  Stream<List<AppNotification>>? _notificationStream;
   late final String? _uid;
   Stream<List<ChatConversation>>? _threads;
   Stream<List<ChatMessage>>? _messages;
@@ -76,6 +79,9 @@ class _LNotificationsState extends State<LNotifications> {
   void initState() {
     super.initState();
     _uid = FirebaseAuth.instance.currentUser?.uid;
+    if (_uid != null) {
+      _notificationStream = _notificationService.watchMyNotifications();
+    }
 
     if (_uid != null) {
       _threads = _service.watchMyConversations(isClinicOwner: false);
@@ -189,6 +195,25 @@ class _LNotificationsState extends State<LNotifications> {
     } finally {
       _pendingReadAt.remove(conversationId);
       _markingAsRead.remove(conversationId);
+    }
+  }
+
+  Future<void> _readNotification(AppNotification item) async {
+    if (_uid == null || FirebaseAuth.instance.currentUser?.uid != _uid ||
+        item.recipientId != _uid || item.isRead ||
+        !_markingNotifications.add(item.id)) {
+      return;
+    }
+    try {
+      await _notificationService.markAsRead(item.id);
+    } catch (_) {
+      if (mounted && FirebaseAuth.instance.currentUser?.uid == _uid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to mark notification as read.')),
+        );
+      }
+    } finally {
+      _markingNotifications.remove(item.id);
     }
   }
 
@@ -427,147 +452,154 @@ class _LNotificationsState extends State<LNotifications> {
         ),
       );
     }
-    return StreamBuilder<List<ChatConversation>>(
-      stream: _threads,
-      builder: (context, snapshot) {
-        final threads = !_sameAccount
-            ? <LocumConversation>[]
-            : (snapshot.data ?? <ChatConversation>[])
-                  .map(
-                    (thread) => LocumConversation(
-                      id: thread.id,
-                      name: 'Clinic Owner',
-                      jobId: thread.jobId,
-                      preview: thread.lastMessage.isEmpty
-                          ? 'Start a conversation'
-                          : thread.lastMessage,
-                      isUnread: thread.isUnreadFor(_uid!),
-                    ),
-                  )
-                  .toList();
-        return DefaultTabController(
-          length: 2,
-          child: Column(
-            children: [
-              Container(
-                color: _teal,
-                child: Column(
-                  children: [
-                    const SizedBox(
-                      height: 72,
-                      child: Center(
-                        child: Text(
-                          'Inbox',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
+    return StreamBuilder<List<AppNotification>>(
+      stream: _notificationStream,
+      builder: (context, notificationSnapshot) {
+        return StreamBuilder<List<ChatConversation>>(
+          stream: _threads,
+          builder: (context, snapshot) {
+            final threads = !_sameAccount
+                ? <LocumConversation>[]
+                : (snapshot.data ?? <ChatConversation>[])
+                      .map(
+                        (thread) => LocumConversation(
+                          id: thread.id,
+                          name: 'Clinic Owner',
+                          jobId: thread.jobId,
+                          preview: thread.lastMessage.isEmpty
+                              ? 'Start a conversation'
+                              : thread.lastMessage,
+                          isUnread: thread.isUnreadFor(_uid!),
+                        ),
+                      )
+                      .toList();
+            final events = !_sameAccount || notificationSnapshot.hasError
+                ? <AppNotification>[]
+                : (notificationSnapshot.data ?? <AppNotification>[])
+                    .where((item) => item.recipientId == _uid)
+                    .toList();
+            return DefaultTabController(
+              length: 2,
+              child: Column(
+                children: [
+                  Container(
+                    color: _teal,
+                    child: Column(
+                      children: [
+                        const SizedBox(
+                          height: 72,
+                          child: Center(
+                            child: Text(
+                              'Inbox',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    TabBar(
-                      labelColor: Colors.white,
-                      unselectedLabelColor: Colors.white,
-                      labelStyle: const TextStyle(fontSize: 13),
-                      indicatorColor: const Color(0xFFFFB343),
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      dividerColor: Colors.transparent,
-                      tabs: [
-                        Tab(
-                          text:
-                              'Notifications (${widget.notifications.length})',
+                        TabBar(
+                          labelColor: Colors.white,
+                          unselectedLabelColor: Colors.white,
+                          labelStyle: const TextStyle(fontSize: 13),
+                          indicatorColor: const Color(0xFFFFB343),
+                          indicatorSize: TabBarIndicatorSize.tab,
+                          dividerColor: Colors.transparent,
+                          tabs: [
+                            Tab(
+                              text:
+                                  'Notifications (${events.length})',
+                            ),
+                            Tab(text: 'Messages (${threads.length})'),
+                          ],
                         ),
-                        Tab(text: 'Messages (${threads.length})'),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    widget.notifications.isEmpty
-                        ? _empty('No notifications yet')
-                        : ListView(
-                            children: widget.notifications
-                                .map(
-                                  (item) => _row(
-                                    item.text,
-                                    item.isUnread &&
-                                        !_readNotifications.contains(item.id),
-                                    () {
-                                      setState(
-                                        () => _readNotifications.add(item.id),
-                                      );
-                                      widget.onNotificationTap?.call(item);
-                                    },
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                    !_sameAccount
-                        ? _empty('Please sign in again')
-                        : snapshot.hasError
-                        ? _empty('Unable to load conversations')
-                        : !snapshot.hasData
-                        ? const Center(child: CircularProgressIndicator())
-                        : threads.isEmpty
-                        ? _empty('No messages yet')
-                        : ListView(
-                            children: threads
-                                .map(
-                                  (thread) =>
-                                      StreamBuilder<
-                                        DocumentSnapshot<Map<String, dynamic>>
-                                      >(
-                                        key: ValueKey(thread.id),
-                                        stream: thread.jobId == null
-                                            ? null
-                                            : _nameStreams.putIfAbsent(
-                                                thread.jobId!,
-                                                () => FirebaseFirestore.instance
-                                                    .collection('job_postings')
-                                                    .doc(thread.jobId!)
-                                                    .snapshots(),
-                                              ),
-                                        builder: (context, nameSnapshot) {
-                                          if (!_sameAccount) {
-                                            return const SizedBox.shrink();
-                                          }
-                                          final value = nameSnapshot.hasError
-                                              ? null
-                                              : nameSnapshot.data
-                                                    ?.data()?['placeName'];
-                                          final name =
-                                              value is String &&
-                                                  value.trim().isNotEmpty
-                                              ? value.trim()
-                                              : thread.name;
-                                          return _row(
-                                            thread.preview,
-                                            thread.isUnread,
-                                            () => _openChat(
-                                              LocumConversation(
-                                                id: thread.id,
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        !_sameAccount
+                            ? _empty('Please sign in again')
+                            : notificationSnapshot.hasError
+                            ? _empty('Unable to load notifications')
+                            : !notificationSnapshot.hasData
+                            ? const Center(child: CircularProgressIndicator())
+                            : events.isEmpty
+                            ? _empty('No notifications yet')
+                            : ListView.builder(
+                                itemCount: events.length,
+                                itemBuilder: (context, index) {
+                                  final item = events[index];
+                                  return _row(item.text, !item.isRead,
+                                      () => _readNotification(item));
+                                },
+                              ),
+                        !_sameAccount
+                            ? _empty('Please sign in again')
+                            : snapshot.hasError
+                            ? _empty('Unable to load conversations')
+                            : !snapshot.hasData
+                            ? const Center(child: CircularProgressIndicator())
+                            : threads.isEmpty
+                            ? _empty('No messages yet')
+                            : ListView(
+                                children: threads
+                                    .map(
+                                      (thread) =>
+                                          StreamBuilder<
+                                            DocumentSnapshot<Map<String, dynamic>>
+                                          >(
+                                            key: ValueKey(thread.id),
+                                            stream: thread.jobId == null
+                                                ? null
+                                                : _nameStreams.putIfAbsent(
+                                                    thread.jobId!,
+                                                    () => FirebaseFirestore.instance
+                                                        .collection('job_postings')
+                                                        .doc(thread.jobId!)
+                                                        .snapshots(),
+                                                  ),
+                                            builder: (context, nameSnapshot) {
+                                              if (!_sameAccount) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              final value = nameSnapshot.hasError
+                                                  ? null
+                                                  : nameSnapshot.data
+                                                        ?.data()?['placeName'];
+                                              final name =
+                                                  value is String &&
+                                                      value.trim().isNotEmpty
+                                                  ? value.trim()
+                                                  : thread.name;
+                                              return _row(
+                                                thread.preview,
+                                                thread.isUnread,
+                                                () => _openChat(
+                                                  LocumConversation(
+                                                    id: thread.id,
+                                                    name: name,
+                                                    preview: thread.preview,
+                                                    jobId: thread.jobId,
+                                                    isUnread: thread.isUnread,
+                                                  ),
+                                                ),
                                                 name: name,
-                                                preview: thread.preview,
-                                                jobId: thread.jobId,
-                                                isUnread: thread.isUnread,
-                                              ),
-                                            ),
-                                            name: name,
-                                          );
-                                        },
-                                      ),
-                                )
-                                .toList(),
-                          ),
-                  ],
-                ),
+                                              );
+                                            },
+                                          ),
+                                    )
+                                    .toList(),
+                              ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
