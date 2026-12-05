@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../../services/messaging_services.dart';
+import '../../services/application_service.dart';
 
 import 'CO_navigation.dart';
 import 'CO_mainpage.dart';
@@ -24,17 +28,18 @@ class COConversation {
     required this.applicantName,
     required this.preview,
     this.jobId,
+    this.locumId,
     this.isUnread = false,
     this.messages = const [],
   });
   final String id, clinicOwnerId, applicantName, preview;
-  final String? jobId;
+  final String? jobId, locumId;
   final bool isUnread;
   final List<COChatMessage> messages;
 }
 
 /// Inject account-scoped events and conversations from the future inbox service.
-class CONotifications extends StatelessWidget {
+class CONotifications extends StatefulWidget {
   const CONotifications({
     super.key,
     this.clinicOwnerId,
@@ -53,53 +58,133 @@ class CONotifications extends StatelessWidget {
   onSendMessage;
 
   @override
+  State<CONotifications> createState() => _CONotificationsState();
+}
+
+class _CONotificationsState extends State<CONotifications> {
+  final _nameStreams = <String, Stream<ApplicantSummary>>{};
+  late final String? _uid;
+  late final Stream<List<ChatConversation>>? _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    _uid = FirebaseAuth.instance.currentUser?.uid;
+    _stream = _uid == null
+        ? null
+        : MessagingService().watchMyConversations(isClinicOwner: true);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final events = notifications
+    return StreamBuilder<List<ChatConversation>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final uid = _uid;
+        final active =
+            uid != null && FirebaseAuth.instance.currentUser?.uid == uid;
+        final threads = uid == null || !active
+            ? <COConversation>[]
+            : (snapshot.data ?? <ChatConversation>[])
+                  .where((chat) => chat.clinicOwnerId == uid)
+                  .map(
+                    (chat) => COConversation(
+                      id: chat.id,
+                      clinicOwnerId: chat.clinicOwnerId,
+                      applicantName: 'Locum Applicant',
+                      jobId: chat.jobId,
+                      locumId: chat.locumId,
+                      preview: chat.lastMessage.isEmpty
+                          ? 'Start a conversation'
+                          : chat.lastMessage,
+                      isUnread: chat.isUnreadFor(uid),
+                    ),
+                  )
+                  .toList();
+        return _buildInbox(
+          context,
+          threads,
+          !active
+              ? 'Please log in to access messaging.'
+              : snapshot.hasError
+              ? 'Could not load conversations.'
+              : null,
+          active && !snapshot.hasError && !snapshot.hasData,
+        );
+      },
+    );
+  }
+
+  Widget _buildInbox(
+    BuildContext context,
+    List<COConversation> threads,
+    String? messageError,
+    bool loading,
+  ) {
+    final events = widget.notifications
         .where(
           (item) =>
-              clinicOwnerId != null && item.clinicOwnerId == clinicOwnerId,
-        )
-        .toList();
-    final threads = conversations
-        .where(
-          (item) =>
-              clinicOwnerId != null && item.clinicOwnerId == clinicOwnerId,
+              _uid != null &&
+              FirebaseAuth.instance.currentUser?.uid == _uid &&
+              item.clinicOwnerId == _uid,
         )
         .toList();
     Widget empty(String text) => Center(
       child: Text(text, style: const TextStyle(color: Colors.grey)),
     );
-    Widget row(String text, bool unread, VoidCallback? onTap) => Material(
-      color: const Color(0xFFDDF0FF),
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 88),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: Color(0xFFCDD6DD))),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15),
-                ),
+    Widget row(String text, bool unread, VoidCallback? onTap, {String? name}) =>
+        Material(
+          color: const Color(0xFFDDF0FF),
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 88),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: Color(0xFFCDD6DD))),
               ),
-              const SizedBox(width: 16),
-              if (unread)
-                Semantics(
-                  label: 'Unread',
-                  child: const Icon(Icons.circle, color: Colors.red, size: 12),
-                ),
-            ],
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (name != null) ...[
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                        ],
+                        Text(
+                          text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  if (unread)
+                    Semantics(
+                      label: 'Unread',
+                      child: const Icon(
+                        Icons.circle,
+                        color: Colors.red,
+                        size: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -135,30 +220,66 @@ class CONotifications extends StatelessWidget {
                           (item) => row(
                             item.text,
                             item.isUnread,
-                            onNotificationTap == null
+                            widget.onNotificationTap == null
                                 ? null
-                                : () => onNotificationTap!(item),
+                                : () => widget.onNotificationTap!(item),
                           ),
                         )
                         .toList(),
                   ),
-            threads.isEmpty
+            messageError != null
+                ? empty(messageError)
+                : loading
+                ? const Center(child: CircularProgressIndicator())
+                : threads.isEmpty
                 ? empty('No messages yet')
                 : ListView(
                     children: threads
                         .map(
-                          (thread) => row(thread.preview, thread.isUnread, () {
-                            onConversationRead?.call(thread);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => COMessages(
-                                  conversation: thread,
-                                  onSendMessage: onSendMessage,
-                                ),
+                          (thread) => StreamBuilder<ApplicantSummary>(
+                            key: ValueKey(thread.id),
+                            stream: _nameStreams.putIfAbsent(
+                              thread.id,
+                              () => ApplicationService().watchApplicantSummary(
+                                applicationId: thread.id,
+                                locumId: thread.locumId ?? '',
                               ),
-                            );
-                          }),
+                            ),
+                            builder: (context, nameSnapshot) {
+                              if (_uid == null ||
+                                  FirebaseAuth.instance.currentUser?.uid !=
+                                      _uid) {
+                                return const SizedBox.shrink();
+                              }
+                              final name = nameSnapshot.hasError
+                                  ? thread.applicantName
+                                  : nameSnapshot.data?.displayName ??
+                                        thread.applicantName;
+                              return row(thread.preview, thread.isUnread, () {
+                                if (FirebaseAuth.instance.currentUser?.uid !=
+                                    _uid) {
+                                  return;
+                                }
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => COMessages(
+                                      conversation: COConversation(
+                                        id: thread.id,
+                                        clinicOwnerId: thread.clinicOwnerId,
+                                        applicantName: name,
+                                        preview: thread.preview,
+                                        jobId: thread.jobId,
+                                        locumId: thread.locumId,
+                                        isUnread: thread.isUnread,
+                                      ),
+                                      liveMessaging: true,
+                                    ),
+                                  ),
+                                );
+                              }, name: name);
+                            },
+                          ),
                         )
                         .toList(),
                   ),
