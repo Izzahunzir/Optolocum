@@ -8,6 +8,8 @@ import 'real_account_permission.dart';
 
 import 'package:flutter/foundation.dart';
 
+import 'notification_service.dart';
+
 /// Public summary vocabulary uses `verified` for canonical approved status.
 String applicantSummaryStatus(Object? status) => switch (status) {
   'approved' => 'verified',
@@ -201,6 +203,7 @@ class ApplicationService {
         throw Exception('You have already applied for this job.');
       }
 
+      
       transaction.set(applicationRef, {
         'jobId': jobId,
         'locumId': user.uid,
@@ -208,6 +211,18 @@ class ApplicationService {
         'status': 'pending',
         'appliedAt': FieldValue.serverTimestamp(),
       });
+
+      NotificationService(
+        firestore: _firestore,
+        auth: _auth,
+      ).addApplicationNotification(
+        transaction: transaction,
+        applicationId: applicationRef.id,
+        jobId: jobId,
+        recipientId: job['clinicOwnerId'] as String,
+        senderId: user.uid,
+        type: 'new_application',
+      );
     });
 
     // The application is already committed. Missing summary rules, connectivity

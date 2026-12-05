@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/application_service.dart';
 import '../../services/messaging_services.dart';
+import '../../services/notification_service.dart';
 import 'CO_messages.dart';
 import 'CO_notifications.dart';
 
@@ -476,6 +477,18 @@ class _ApplicationCard extends StatelessWidget {
         'status': newFilled >= vacancies ? 'filled' : 'available',
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
+      NotificationService(
+        firestore: firestore,
+        auth: FirebaseAuth.instance,
+      ).addApplicationNotification(
+        transaction: transaction,
+        applicationId: applicationRef.id,
+        jobId: application.jobId,
+        recipientId: applicationData['locumId'] as String,
+        senderId: user.uid,
+        type: 'application_approved',
+      );
     });
   }
 
@@ -595,13 +608,57 @@ class _ApplicationCard extends StatelessWidget {
     if (confirm != true || !context.mounted) return;
 
     try {
+      
       if (newStatus == 'hired') {
         await _approveWithVacancyCheck();
       } else {
-        await FirebaseFirestore.instance
+        final firestore = FirebaseFirestore.instance;
+        final applicationRef = firestore
             .collection('applications')
-            .doc(application.id)
-            .update({'status': newStatus});
+            .doc(application.id);
+
+        await firestore.runTransaction<void>((transaction) async {
+          final snapshot = await transaction.get(applicationRef);
+          final data = snapshot.data();
+
+          if (data == null) {
+            throw StateError('Application not found.');
+          }
+
+          if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+              data['clinicOwnerId'] != user.uid ||
+              data['jobId'] != application.jobId) {
+            throw StateError('Unauthorized action.');
+          }
+
+          final validTransition =
+              (data['status'] == 'pending' &&
+                  newStatus == 'rejected') ||
+              (data['status'] == 'hired' &&
+                  newStatus == 'completed');
+
+          if (!validTransition) {
+            throw StateError('Invalid application status transition.');
+          }
+
+          transaction.update(applicationRef, {
+            'status': newStatus,
+          });
+
+          NotificationService(
+            firestore: firestore,
+            auth: FirebaseAuth.instance,
+          ).addApplicationNotification(
+            transaction: transaction,
+            applicationId: applicationRef.id,
+            jobId: application.jobId,
+            recipientId: data['locumId'] as String,
+            senderId: user.uid,
+            type: newStatus == 'rejected'
+                ? 'application_rejected'
+                : 'job_completed',
+          );
+        });
       }
 
       if (!context.mounted) return;
