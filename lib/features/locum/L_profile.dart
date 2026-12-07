@@ -7,7 +7,6 @@ import '../../services/locum_profile_service.dart';
 
 import 'L_jobProcessGuide.dart';
 import 'L_profile_data.dart';
-import 'L_verification_form.dart';
 import 'L_account_verification.dart';
 
 /// Account tab content; the main page owns navigation and logout.
@@ -77,54 +76,16 @@ class _LProfileState extends State<LProfile> {
   static const _card = Color(0xFFEBF6F4);
 
   void _showVerification() {
-    final profile = locumProfileData.value;
-    if (_loading || _error != null || profile?.uid != _service.currentUid) {
-      return;
-    }
-    final status = profile?.verificationStatus ?? 'unverified';
-      if (status == 'approved') {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const LAccountVerification(),
-          ),
-        ).then((_) {
-          if (mounted) {
-            _load();
-          }
-        });
-        return;
-      }
-
-    if (status != 'pending') {
-      Navigator.of(context)
-          .push(
-            MaterialPageRoute<void>(
-              builder: (_) => LVerificationForm(
-                profileService: widget.profileService,
-                pickDocument: widget.pickDocument,
-              ),
-            ),
-          )
-          .then((_) {
-            if (mounted) _load();
-          });
-      return;
-    }
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Account Verification'),
-        content: const Text(
-          'Your account verification is awaiting review.',
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LAccountVerification(
+          profileService: widget.profileService,
+          pickDocument: widget.pickDocument,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
-    );
+    ).then((_) {
+      if (mounted) _load();
+    });
   }
 
   Widget _option(String label, IconData icon, {VoidCallback? onTap}) => Padding(

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:optolocum/services/locum_profile_service.dart';
 
 import 'L_mainpage.dart';
+import 'L_profile_data.dart';
 import 'L_verification_form.dart';
 
 class LVerifyPopup extends StatefulWidget {
@@ -43,8 +44,6 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
   }
 
   void _showPrompt() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final service = widget.profileService ?? LocumProfileService.instance;
@@ -53,16 +52,21 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
       try {
         final profile = await service.load(uid, requireServer: true);
         if (!mounted || service.currentUid != uid ||
-            ModalRoute.of(context)?.isCurrent != true ||
-            (profile != null && profile.verificationStatus != 'unverified') ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        if (profile == null) throw StateError('Account could not be confirmed.');
+        if (profile.verificationStatus != 'unverified' ||
             locumVerificationStatus.value != LocumVerificationStatus.unverified) {
+          setState(() { _prompted = false; _status = _loadStatus(); });
           return;
         }
       } catch (_) {
         if (!mounted || service.currentUid != uid) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('Unable to check verification status. Please reopen the app or check your profile.')),
-        );
+        setState(() {
+          _prompted = false;
+          _status = Future<String?>.error(StateError('Unable to check verification status.'));
+        });
         return;
       }
       showDialog<void>(
@@ -139,8 +143,10 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                             builder: (_) => LVerificationForm(
                               displayName: widget.displayName,
                               profileService: widget.profileService,
+                              mandatory: true,
                               onSubmitted: () {
                                 Navigator.of(context).pop();
+                                setState(() { _prompted = false; _status = _loadStatus(); });
                               },
                             ),
                           ),
@@ -148,10 +154,6 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                       },
                       child: const Text('Verify Now'),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Explore the app'),
                   ),
                 ],
               ),
@@ -177,7 +179,7 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
       }
       if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {
         if (!_prompted) { _prompted = true; _showPrompt(); }
-        return LMainPage(jobsStream: widget.jobsStream, profileService: widget.profileService);
+        return const Scaffold();
       }
       return LMainPage(jobsStream: widget.jobsStream, profileService: widget.profileService);
     },

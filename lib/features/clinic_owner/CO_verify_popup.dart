@@ -1,8 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'CO_mainpage.dart';
@@ -11,6 +8,7 @@ import 'CO_postingjob.dart';
 import 'package:optolocum/services/job_service.dart';
 
 import 'CO_verification_form.dart';
+import 'CO_verification_status.dart';
 
 /// Unverified homepage. Verification status must come from the account service.
 class COVerifyPopup extends StatefulWidget {
@@ -54,9 +52,6 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
   void _showPrompt() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
       _checkVerification();
     });
   }
@@ -77,32 +72,21 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
         return;
       }
       final status = snapshot.data()?['verificationStatus'];
+      if (!snapshot.exists || status is! String || snapshot.metadata.hasPendingWrites) {
+        throw StateError('Account could not be confirmed.');
+      }
       // Only an explicitly unverified server profile may open the dialog.
-      if (status != 'unverified' || snapshot.metadata.hasPendingWrites ||
+      if (status != 'unverified' ||
           coVerificationStatus.value == COVerificationStatus.approved) {
+        setState(() { _prompted = false; _status = _loadStatus(); });
         return;
       }
       await showDialog<void>(
         context: context,
-        // Allow testers to continue without completing the form.
-        barrierDismissible: kDebugMode,
+        barrierDismissible: false,
         barrierColor: Colors.black.withValues(alpha: 0.12),
         builder: (_) => PopScope(canPop: false, child: _VerificationDialog(
           displayName: widget.displayName,
-          onCompleteProfile:
-              widget.onCompleteProfile ??
-              () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => COVerificationForm(
-                      onSubmitted: () {
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                );
-              },
-        )),
           onCompleteProfile: () {
             if (!mounted || auth.currentUser?.uid != uid ||
                 coVerificationStatus.value == COVerificationStatus.approved) {
@@ -113,12 +97,18 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
             } else {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const COVerificationForm(),
+                  builder: (_) => COVerificationForm(
+                    mandatory: true,
+                    onSubmitted: () {
+                      Navigator.of(context).pop();
+                      setState(() { _prompted = false; _status = _loadStatus(); });
+                    },
+                  ),
                 ),
               );
             }
           },
-        ),
+        )),
       );
     } catch (_) {
       if (!mounted || uid == null ||
@@ -126,11 +116,10 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text('Unable to check verification status. Please try again.'),
-        ),
-      );
+      setState(() {
+        _prompted = false;
+        _status = Future<String?>.error(StateError('Unable to check verification status.'));
+      });
     }
   }
 
@@ -149,7 +138,7 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
       }
       if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {
         if (!_prompted) { _prompted = true; _showPrompt(); }
-        return COMainPage(jobsStream: widget.jobsStream, jobService: widget.jobService);
+        return const Scaffold();
       }
       return COMainPage(jobsStream: widget.jobsStream, jobService: widget.jobService);
     },
@@ -258,10 +247,6 @@ class _VerificationDialogState extends State<_VerificationDialog> {
                 ),
                 child: const Text('Verify Now'),
               ),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Explore the app'),
             ),
           ],
         ),
