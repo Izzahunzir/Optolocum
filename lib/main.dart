@@ -53,7 +53,12 @@ Future<void> main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     if (realBackendEnabled) {
-      const url = String.fromEnvironment('OPT_BACKEND_URL');
+      const configuredUrl = String.fromEnvironment('OPT_BACKEND_URL');
+      final url = resolveBackendUrl(
+        configuredUrl: configuredUrl,
+        isWeb: kIsWeb,
+        isDebug: kDebugMode,
+      );
       final config = RealBackendConfig(
         baseUrl: url,
         projectId: app.options.projectId,

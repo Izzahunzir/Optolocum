@@ -9,8 +9,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'real_backend_client.dart';
 import 'verification_submission.dart';
+import 'demo_enrollment.dart';
 
-const realBackendEnabled = bool.fromEnvironment('OPT_REAL_BACKEND');
+const realBackendEnabled = bool.fromEnvironment(
+  'OPT_REAL_BACKEND',
+  defaultValue: !demoEnrollmentEnabled,
+);
 RealBackendWorkflows? realBackendWorkflows;
 
 String _randomId(int bytes) {

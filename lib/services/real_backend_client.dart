@@ -4,6 +4,17 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+/// Only browser debug builds default to the local development server.
+String resolveBackendUrl({
+  required String configuredUrl,
+  required bool isWeb,
+  required bool isDebug,
+}) {
+  if (configuredUrl.isNotEmpty) return configuredUrl;
+  if (isWeb && isDebug) return 'https://localhost:8787';
+  throw StateError('Set OPT_BACKEND_URL to the HTTPS backend address.');
+}
+
 /// Explicit configuration for the real-project local backend.
 class RealBackendConfig {
   RealBackendConfig({
@@ -96,7 +107,7 @@ class RealBackendClient {
           .timeout(timeout);
     } catch (_) {
       throw const BackendException(
-        'Backend unavailable. Retry with the same details.',
+        'Cannot reach the backend. Check that it is running and accessible, then retry with the same details.',
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
