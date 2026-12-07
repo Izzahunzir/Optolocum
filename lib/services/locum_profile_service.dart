@@ -74,15 +74,19 @@ class LocumProfileService {
     );
   }
 
-  Future<LocumProfileData?> load(String uid) async {
+  Future<LocumProfileData?> load(String uid, {bool requireServer = false}) async {
     final generation = _generation;
     _checkAccount(uid, generation);
     final snapshot = await _firestore
         .collection('locum_profiles')
         .doc(uid)
-        .get();
+        .get(requireServer ? const GetOptions(source: Source.server) : null);
     _checkAccount(uid, generation);
     final data = snapshot.data();
+    if (requireServer && data != null &&
+        !['unverified', 'pending', 'approved', 'rejected'].contains(data['verificationStatus'])) {
+      throw StateError('Unknown verification status.');
+    }
     final profile = data == null
         ? null
         : LocumProfileData.fromFirestore(uid, data);
