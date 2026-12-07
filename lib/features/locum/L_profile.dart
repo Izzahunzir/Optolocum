@@ -8,6 +8,7 @@ import '../../services/locum_profile_service.dart';
 import 'L_jobProcessGuide.dart';
 import 'L_profile_data.dart';
 import 'L_verification_form.dart';
+import 'L_account_verification.dart';
 
 /// Account tab content; the main page owns navigation and logout.
 class LProfile extends StatefulWidget {
@@ -81,7 +82,20 @@ class _LProfileState extends State<LProfile> {
       return;
     }
     final status = profile?.verificationStatus ?? 'unverified';
-    if (status != 'approved' && status != 'pending') {
+      if (status == 'approved') {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const LAccountVerification(),
+          ),
+        ).then((_) {
+          if (mounted) {
+            _load();
+          }
+        });
+        return;
+      }
+
+    if (status != 'pending') {
       Navigator.of(context)
           .push(
             MaterialPageRoute<void>(
@@ -100,20 +114,8 @@ class _LProfileState extends State<LProfile> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Account Verification'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(status == 'approved' ? 'Approved' : 'Awaiting review'),
-              if (status == 'approved' && profile != null)
-                for (final field in profile.fields.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text('${field.key}: ${field.value}'),
-                  ),
-            ],
-          ),
+        content: const Text(
+          'Your account verification is awaiting review.',
         ),
         actions: [
           TextButton(
