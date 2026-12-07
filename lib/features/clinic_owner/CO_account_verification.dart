@@ -57,6 +57,11 @@ class COAccountVerification extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (status == COVerificationStatus.approved &&
+                      realBackendEnabled) ...[
+                    const _ApprovedPracticeDetails(),
+                    const SizedBox(height: 24),
+                  ],
                   Icon(icon, size: 88, color: color),
                   const SizedBox(height: 24),
                   Text(
@@ -77,10 +82,6 @@ class COAccountVerification extends StatelessWidget {
                       color: Color(0xFF666666),
                     ),
                   ),
-                  if (status == COVerificationStatus.approved &&
-                      realBackendEnabled)
-                    const _ApprovedPracticeDetails(),
-
                   if (status == COVerificationStatus.approved) ...[
                     const SizedBox(height: 20),
                     const Text(
