@@ -53,14 +53,6 @@ class _LMainPageState extends State<LMainPage> {
     super.dispose();
   }
 
-  static const _tabs = [
-    'Home',
-    'Job Status',
-    'Notifications',
-    'Payment History',
-    'Account',
-  ];
-
   void _closeAccountPage() => setState(() {
     _showContactUs = false;
     _showSavedJobs = false;
@@ -105,6 +97,8 @@ class _LMainPageState extends State<LMainPage> {
           ? const LJobStatus()
           : _tab == 2
           ? const LNotifications()
+          : _tab == 3
+          ? const LSavedJob()
           : _tab == 4
           ? _showContactUs || _showSavedJobs
                 ? PopScope(
@@ -127,8 +121,7 @@ class _LMainPageState extends State<LMainPage> {
               valueListenable: locumVerificationStatus,
               builder: (context, status, _) => ListView(
                 padding: const EdgeInsets.all(16),
-                children: _tab == 0
-                    ? [
+                children: [
                         const Text(
                           'My Applications',
                           style: TextStyle(
@@ -287,17 +280,6 @@ class _LMainPageState extends State<LMainPage> {
                               'Your account verification needs attention. Update your details and documents, then submit again.',
                             ),
                           ),
-                      ]
-                    : [
-                        Text(
-                          _tabs[_tab],
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Text('Track your earnings and payments updates'),
                       ],
               ),
             ),
@@ -326,8 +308,9 @@ class _LMainPageState extends State<LMainPage> {
           label: 'Notifications',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.payments_outlined),
-          label: 'Payments',
+          icon: Icon(Icons.bookmark_border),
+          activeIcon: Icon(Icons.bookmark),
+          label: 'Saved Jobs',
         ),
         BottomNavigationBarItem(
           icon: Icon(Icons.account_circle_outlined),
@@ -400,14 +383,12 @@ class LocumJobCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: () {
-                  // TODO: Connect Saved Jobs functionality
-                },
-                icon: const Icon(
-                  Icons.bookmark_border,
-                  size: 30,
-                  color: iconColor,
+              LocumSaveJobButton(
+                job: SavedLocumJob(
+                  id: jobId,
+                  title: (job['role'] ?? 'Optometrist').toString(),
+                  clinic: (job['placeName'] ?? '').toString(),
+                  details: Map<String, dynamic>.unmodifiable(job),
                 ),
               ),
             ],
