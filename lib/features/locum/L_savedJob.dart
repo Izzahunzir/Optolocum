@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/job_availability.dart';
+import 'L_jobDetails.dart';
 
 /// Temporary summary until the job posting service provides its full model.
 class SavedLocumJob {
@@ -8,11 +9,13 @@ class SavedLocumJob {
     required this.id,
     required this.title,
     this.clinic = '',
+    this.details = const {},
   });
 
   final String id;
   final String title;
   final String clinic;
+  final Map<String, dynamic> details;
 }
 
 /// Shared by the main-page bookmark buttons and the saved jobs page.
@@ -72,9 +75,9 @@ class LocumSaveJobButton extends StatelessWidget {
 }
 
 class LSavedJob extends StatelessWidget {
-  const LSavedJob({super.key, required this.onBack, this.statusStream});
+  const LSavedJob({super.key, this.onBack, this.statusStream});
 
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
   final Stream<String> Function(String)? statusStream;
 
   @override
@@ -84,13 +87,14 @@ class LSavedJob extends StatelessWidget {
       backgroundColor: const Color(0xFF237F7D),
       foregroundColor: Colors.white,
       centerTitle: false,
-      leading: IconButton(
+      automaticallyImplyLeading: false,
+      leading: onBack == null ? null : IconButton(
         tooltip: 'Back',
         onPressed: onBack,
         icon: const Icon(Icons.arrow_back),
       ),
       title: const Text(
-        'Saved Job',
+        'Saved Jobs',
         style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
       ),
     ),
@@ -114,6 +118,15 @@ class LSavedJob extends StatelessWidget {
                 statusStream: statusStream?.call(job.id),
                 builder: (context, available, deleted) => ListTile(
                   title: Text(job.title),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => LJobDetails(
+                        jobId: job.id,
+                        job: job.details,
+                        statusStream: statusStream?.call(job.id),
+                      ),
+                    ),
+                  ),
                   subtitle: Text(
                     [
                       if (job.clinic.isNotEmpty) job.clinic,
