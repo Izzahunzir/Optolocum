@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:optolocum/services/locum_profile_service.dart';
@@ -22,9 +22,29 @@ class LVerifyPopup extends StatefulWidget {
 }
 
 class _LVerifyPopupState extends State<LVerifyPopup> {
+  late Future<String?> _status;
+  bool _prompted = false;
+
+  Future<String?> _loadStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw StateError('Please sign in again.');
+    final profile = await FirebaseFirestore.instance.collection('locum_profiles')
+        .doc(user.uid).get(const GetOptions(source: Source.server));
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid || !profile.exists) {
+      throw StateError('Account could not be confirmed.');
+    }
+    return profile.data()?['verificationStatus'] as String?;
+  }
+
   @override
   void initState() {
     super.initState();
+    _status = _loadStatus();
+  }
+
+  void _showPrompt() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final service = widget.profileService ?? LocumProfileService.instance;
@@ -47,9 +67,8 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
       }
       showDialog<void>(
         context: context,
-        // Allow testers to continue to the homepage without completing the form.
-        barrierDismissible: kDebugMode,
-        builder: (dialogContext) => Dialog(
+        barrierDismissible: false,
+        builder: (dialogContext) => PopScope(canPop: false, child: Dialog(
           backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
@@ -120,25 +139,45 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                             builder: (_) => LVerificationForm(
                               displayName: widget.displayName,
                               profileService: widget.profileService,
+                              mandatory: true,
+                              onSubmitted: () {
+                                setState(() { _prompted = false; _status = _loadStatus(); });
+                                Navigator.of(context).pop();
+                              },
                             ),
                           ),
                         );
                       },
-                      child: const Text('Complete Your Profile'),
+                      child: const Text('Verify Now'),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ),
+        )),
       );
     });
   }
 
   @override
-  Widget build(BuildContext context) => LMainPage(
-    jobsStream: widget.jobsStream,
-    profileService: widget.profileService,
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: _status,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.hasError) {
+        return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Unable to confirm verification status. Check your connection.'),
+          TextButton(onPressed: () => setState(() => _status = _loadStatus()), child: const Text('Retry')),
+        ])));
+      }
+      if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {
+        if (!_prompted) { _prompted = true; _showPrompt(); }
+        return const Scaffold();
+      }
+      return LMainPage(jobsStream: widget.jobsStream, profileService: widget.profileService);
+    },
   );
 }
