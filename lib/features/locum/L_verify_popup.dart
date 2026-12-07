@@ -115,9 +115,7 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                             builder: (_) => LVerificationForm(
                               displayName: widget.displayName,
                               profileService: widget.profileService,
-                              mandatory: true,
                               onSubmitted: () {
-                                setState(() { _prompted = false; _status = _loadStatus(); });
                                 Navigator.of(context).pop();
                               },
                             ),
@@ -126,6 +124,10 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                       },
                       child: const Text('Verify Now'),
                     ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Explore the app'),
                   ),
                 ],
               ),
@@ -151,7 +153,7 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
       }
       if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {
         if (!_prompted) { _prompted = true; _showPrompt(); }
-        return const Scaffold();
+        return LMainPage(jobsStream: widget.jobsStream, profileService: widget.profileService);
       }
       return LMainPage(jobsStream: widget.jobsStream, profileService: widget.profileService);
     },

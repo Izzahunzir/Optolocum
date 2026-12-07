@@ -63,9 +63,7 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => COVerificationForm(
-                      mandatory: true,
                       onSubmitted: () {
-                        setState(() { _prompted = false; _status = _loadStatus(); });
                         Navigator.of(context).pop();
                       },
                     ),
@@ -92,7 +90,7 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
       }
       if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {
         if (!_prompted) { _prompted = true; _showPrompt(); }
-        return const Scaffold();
+        return COMainPage(jobsStream: widget.jobsStream, jobService: widget.jobService);
       }
       return COMainPage(jobsStream: widget.jobsStream, jobService: widget.jobService);
     },
@@ -201,6 +199,10 @@ class _VerificationDialogState extends State<_VerificationDialog> {
                 ),
                 child: const Text('Verify Now'),
               ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Explore the app'),
             ),
           ],
         ),
