@@ -7,6 +7,15 @@ import 'package:http/testing.dart';
 import 'package:optolocum/services/real_backend_client.dart';
 
 void main() {
+  test('defaults to localhost only for web debug builds', () {
+    expect(resolveBackendUrl(configuredUrl: '', isWeb: true, isDebug: true),
+        'https://localhost:8787');
+    expect(resolveBackendUrl(configuredUrl: 'https://example.test', isWeb: true, isDebug: true),
+        'https://example.test');
+    for (final platform in [(false, true), (true, false), (false, false)]) {
+      expect(() => resolveBackendUrl(configuredUrl: '', isWeb: platform.$1, isDebug: platform.$2), throwsStateError);
+    }
+  });
   RealBackendConfig config() => RealBackendConfig(
     baseUrl: 'https://localhost:8787',
     projectId: 'optolocum-f314e',
@@ -109,7 +118,7 @@ void main() {
         isA<BackendException>().having(
           (e) => e.message,
           'message',
-          contains('unavailable'),
+          contains('Check that it is running'),
         ),
       ),
     );

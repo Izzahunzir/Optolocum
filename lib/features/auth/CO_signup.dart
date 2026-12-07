@@ -51,6 +51,18 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
     final phoneNumber = phoneNumberController.text.trim();
     final role = _selectedRole!;
     try {
+      // Company owner profiles require the trusted enrollment service. The
+      // legacy Firestore rules do not permit clients to create these profiles;
+      // creating a Firebase user first would leave an unusable account behind.
+      if (!realBackendEnabled &&
+          widget.workflows == null &&
+          !demoEnrollmentEnabled &&
+          _pendingUid == null) {
+        throw StateError(
+          'Company owner signup is temporarily unavailable. Please contact '
+          'support to complete your registration.',
+        );
+      }
       if (realBackendEnabled ||
           widget.workflows != null ||
           demoEnrollmentEnabled) {
@@ -161,7 +173,8 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
           ),
         ),
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('Company owner signup failed: $error\n$stackTrace');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
