@@ -25,9 +25,24 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          locumVerificationStatus.value != LocumVerificationStatus.unverified) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final service = widget.profileService ?? LocumProfileService.instance;
+      final uid = service.currentUid;
+      if (uid == null) return;
+      try {
+        final profile = await service.load(uid, requireServer: true);
+        if (!mounted || service.currentUid != uid ||
+            ModalRoute.of(context)?.isCurrent != true ||
+            (profile != null && profile.verificationStatus != 'unverified') ||
+            locumVerificationStatus.value != LocumVerificationStatus.unverified) {
+          return;
+        }
+      } catch (_) {
+        if (!mounted || service.currentUid != uid) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Unable to check verification status. Please reopen the app or check your profile.')),
+        );
         return;
       }
       showDialog<void>(
@@ -96,6 +111,10 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                       ),
                       onPressed: () {
                         Navigator.of(dialogContext).pop();
+                        if (!mounted || service.currentUid != uid ||
+                            locumVerificationStatus.value != LocumVerificationStatus.unverified) {
+                          return;
+                        }
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => LVerificationForm(
