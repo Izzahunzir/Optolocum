@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -38,7 +39,7 @@ class COAccountVerification extends StatelessWidget {
             'Verified',
             'Your clinic account has been verified.',
             Icons.verified_user,
-            const Color(0xFF237F7D),
+            const Color(0xFF3B4E92),
           ),
           COVerificationStatus.rejected => (
             'Verification Needs Attention',
@@ -47,6 +48,7 @@ class COAccountVerification extends StatelessWidget {
             Colors.red,
           ),
         };
+
         return Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(28),
@@ -78,9 +80,23 @@ class COAccountVerification extends StatelessWidget {
                   if (status == COVerificationStatus.approved &&
                       realBackendEnabled)
                     const _ApprovedPracticeDetails(),
-                  const SizedBox(height: 24),
+
+                  if (status == COVerificationStatus.approved) ...[
+                    const SizedBox(height: 20),
+                    const Text(
+                      'If you wish to update your profile details, '
+                      'please contact our hotline.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Color(0xFF666666),
+                      ),
+                    ),
+                  ],
+
                   if (status == COVerificationStatus.unverified ||
-                      status == COVerificationStatus.rejected)
+                      status == COVerificationStatus.rejected) ...[
+                    const SizedBox(height: 24),
                     ElevatedButton(
                       onPressed: () => Navigator.push(
                         context,
@@ -90,6 +106,7 @@ class COAccountVerification extends StatelessWidget {
                       ),
                       child: const Text('Complete Your Profile'),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -107,6 +124,7 @@ class _ApprovedPracticeDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return const Text('Sign in to view your details.');
+
     return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       future: FirebaseFirestore.instance
           .collection('practice_owner_profiles')
@@ -119,12 +137,15 @@ class _ApprovedPracticeDetails extends StatelessWidget {
             child: CircularProgressIndicator(),
           );
         }
+
         final data = snapshot.data?.data();
+
         if (snapshot.hasError ||
             data == null ||
             FirebaseAuth.instance.currentUser?.uid != uid) {
           return const Text('Unable to load verification details.');
         }
+
         const labels = {
           'practiceType': 'Type of Practice',
           'clinicName': 'Clinic Name',
@@ -134,6 +155,7 @@ class _ApprovedPracticeDetails extends StatelessWidget {
           'contactNumber': 'Contact Number',
           'companyEmail': 'Company Email',
         };
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

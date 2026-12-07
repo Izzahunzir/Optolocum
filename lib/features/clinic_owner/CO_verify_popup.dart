@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -32,29 +34,67 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
+      _checkVerification();
+    });
+  }
+
+  Future<void> _checkVerification() async {
+    if (!mounted) return;
+    String? uid;
+    try {
+      final auth = FirebaseAuth.instance;
+      uid = auth.currentUser?.uid;
+      if (uid == null) return;
+      final snapshot = await FirebaseFirestore.instance
+          .collection('practice_owner_profiles')
+          .doc(uid)
+          .get(const GetOptions(source: Source.server));
+      if (!mounted || auth.currentUser?.uid != uid ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final status = snapshot.data()?['verificationStatus'];
+      // Only an explicitly unverified server profile may open the dialog.
+      if (status != 'unverified' || snapshot.metadata.hasPendingWrites ||
           coVerificationStatus.value == COVerificationStatus.approved) {
         return;
       }
-      showDialog<void>(
+      await showDialog<void>(
         context: context,
-        // Allow testers to continue to the homepage without completing the form.
+        // Allow testers to continue without completing the form.
         barrierDismissible: kDebugMode,
         barrierColor: Colors.black.withValues(alpha: 0.12),
         builder: (_) => _VerificationDialog(
           displayName: widget.displayName,
-          onCompleteProfile:
-              widget.onCompleteProfile ??
-              () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const COVerificationForm(),
-                  ),
-                );
-              },
+          onCompleteProfile: () {
+            if (!mounted || auth.currentUser?.uid != uid ||
+                coVerificationStatus.value == COVerificationStatus.approved) {
+              return;
+            }
+            if (widget.onCompleteProfile != null) {
+              widget.onCompleteProfile!();
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const COVerificationForm(),
+                ),
+              );
+            }
+          },
         ),
       );
-    });
+    } catch (_) {
+      if (!mounted || uid == null ||
+          FirebaseAuth.instance.currentUser?.uid != uid ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Unable to check verification status. Please try again.'),
+        ),
+      );
+    }
   }
 
   @override
