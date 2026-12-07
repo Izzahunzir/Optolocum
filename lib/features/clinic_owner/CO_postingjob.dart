@@ -6,6 +6,7 @@ import 'package:optolocum/services/job_service.dart';
 import 'dart:async';
 
 import 'CO_navigation.dart';
+import 'CO_verification_status.dart';
 import 'CO_mainpage.dart';
 import 'CO_profile.dart';
 import 'CO_locum_activity.dart';
@@ -133,6 +134,17 @@ class _COPostingJobState extends State<COPostingJob> {
   }
 
   Future<void> _create(BuildContext context) async {
+    if (coVerificationStatus.value != COVerificationStatus.approved) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Account verification required'),
+          content: const Text('You can explore the app while your account is being reviewed. Your account must be approved before you can post a job.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
+      );
+      return;
+    }
     final posting = await showDialog<COJobPosting>(
       context: context,
       barrierDismissible: false,

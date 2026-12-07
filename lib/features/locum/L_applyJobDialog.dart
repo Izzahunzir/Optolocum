@@ -2,12 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../services/application_service.dart';
+import 'L_profile_data.dart';
 
 Future<void> showApplyJobDialog({
   required BuildContext context,
   required String jobId,
   required String jobTitle,
 }) async {
+  if (locumVerificationStatus.value != LocumVerificationStatus.approved) {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Account verification required'),
+        content: const Text('You can explore jobs while your account is being reviewed. Your account must be approved before you can apply.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
+    return;
+  }
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => Dialog(
