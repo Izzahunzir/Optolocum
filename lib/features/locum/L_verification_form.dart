@@ -19,6 +19,7 @@ class LVerificationForm extends StatefulWidget {
     this.profileService,
     this.pickDocument,
     this.onSubmitted,
+    this.mandatory = false,
   });
   final String displayName;
 
@@ -26,6 +27,7 @@ class LVerificationForm extends StatefulWidget {
   final LocumProfileService? profileService;
   final Future<XFile?> Function()? pickDocument;
   final VoidCallback? onSubmitted;
+  final bool mandatory;
 
   @override
   State<LVerificationForm> createState() => _LVerificationFormState();
@@ -278,7 +280,7 @@ class _LVerificationFormState extends State<LVerificationForm> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(canPop: !widget.mandatory, child: Scaffold(
     backgroundColor: const Color(0xFFF7FCFB),
     appBar: AppBar(
       backgroundColor: const Color(0xFF237F7D),
@@ -295,7 +297,7 @@ class _LVerificationFormState extends State<LVerificationForm> {
             : () {
                 if (_uploadStep) {
                   setState(() => _uploadStep = false);
-                } else {
+                } else if (!widget.mandatory) {
                   Navigator.of(context).maybePop();
                 }
               },
@@ -507,5 +509,5 @@ class _LVerificationFormState extends State<LVerificationForm> {
               ),
             ),
           ),
-  );
+  ));
 }

@@ -12,10 +12,14 @@ class COVerificationForm extends StatefulWidget {
     this.submissions,
     this.currentUid,
     this.pickDocument,
+    this.mandatory = false,
+    this.onSubmitted,
   });
   final VerificationSubmissionClient? submissions;
   final String? Function()? currentUid;
   final Future<XFile?> Function()? pickDocument;
+  final bool mandatory;
+  final VoidCallback? onSubmitted;
 
   static const practiceTypes = [
     'Hospital',
@@ -257,6 +261,10 @@ class _COVerificationFormState extends State<COVerificationForm> {
         throw StateError('Your account changed. Please reopen the form.');
       }
       setState(() => _submitted = true);
+      if (widget.onSubmitted != null) {
+        widget.onSubmitted!();
+        return;
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -289,9 +297,10 @@ class _COVerificationFormState extends State<COVerificationForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(canPop: !widget.mandatory, child: Scaffold(
     backgroundColor: const Color(0xFFF2FAFE),
     appBar: AppBar(
+      automaticallyImplyLeading: !widget.mandatory,
       backgroundColor: _blue,
       foregroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -517,5 +526,5 @@ class _COVerificationFormState extends State<COVerificationForm> {
         ),
       ),
     ),
-  );
+  ));
 }
