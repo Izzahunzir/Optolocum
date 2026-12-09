@@ -509,7 +509,7 @@ class _LNotificationsState extends State<LNotifications> {
                           tabs: [
                             Tab(
                               text:
-                                  'Notifications (${events.length})',
+                                  'Notifications (${events.where((item) => !item.isRead).length})',
                             ),
                             Tab(text: 'Messages (${threads.length})'),
                           ],
