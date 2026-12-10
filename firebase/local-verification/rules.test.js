@@ -224,3 +224,37 @@ test('job permissions require approved status, correct trusted type and active s
   await assertFails(setDoc(ref(owner, 'job_postings/new'), job));
   await assertFails(setDoc(ref(locum, 'applications/job_locum'), { ...application, appliedAt: serverTimestamp() }));
 });
+
+test('approval notifications are private to the recipient and can only be marked read', async () => {
+  const path = 'notifications/account_approved_example';
+  const locum = db('locum');
+  const other = db('owner');
+  const admin = db('admin', { admin: true });
+  const notification = {
+    recipientId: 'locum', senderId: 'system', type: 'account_approved',
+    applicationId: '', jobId: '', text: 'Your account has been approved 🎉🎉',
+    createdAt: serverTimestamp(), isRead: false, readAt: null,
+  };
+  for (const client of [locum, other, admin]) {
+    await assertFails(setDoc(ref(client, path), notification));
+  }
+  await env.withSecurityRulesDisabled(c => setDoc(ref(c.firestore(), path), notification));
+  const inbox = (client, uid) => query(collection(client, 'notifications'), where('recipientId', '==', uid));
+  const snapshot = await assertSucceeds(getDocs(inbox(locum, 'locum')));
+  assert.equal(snapshot.size, 1);
+  assert.equal(snapshot.docs[0].data().text, notification.text);
+  await assertFails(getDocs(collection(locum, 'notifications')));
+  await assertFails(getDocs(inbox(other, 'locum')));
+  const stale = db('locum', { auth_time: 100 });
+  const signedOut = env.unauthenticatedContext().firestore();
+  await assertFails(getDocs(inbox(stale, 'locum')));
+  const markRead = { isRead: true, readAt: serverTimestamp() };
+  for (const client of [other, admin, stale, signedOut]) {
+    await assertFails(getDoc(ref(client, path)));
+    await assertFails(updateDoc(ref(client, path), markRead));
+  }
+  await assertFails(updateDoc(ref(locum, path), { ...markRead, text: 'Forged' }));
+  await assertFails(deleteDoc(ref(locum, path)));
+  await assertSucceeds(updateDoc(ref(locum, path), markRead));
+  await assertFails(updateDoc(ref(locum, path), { isRead: false, readAt: null }));
+});

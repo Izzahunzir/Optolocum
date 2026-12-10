@@ -1,9 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../services/job_service.dart';
 import '../../services/messaging_services.dart';
 import '../../services/notification_service.dart';
+
+import 'L_account_verification.dart';
+import 'L_jobDetails.dart';
 
 class LocumNotification {
   const LocumNotification({
@@ -46,8 +54,10 @@ class LNotifications extends StatefulWidget {
     this.onConversationRead,
     this.onSendMessage,
     this.initialConversation,
+    this.onOpenJobStatus,
   });
   final LocumConversation? initialConversation;
+  final VoidCallback? onOpenJobStatus;
   final List<LocumNotification> notifications;
   final List<LocumConversation> conversations;
   final ValueChanged<LocumNotification>? onNotificationTap;
@@ -60,6 +70,8 @@ class LNotifications extends StatefulWidget {
 }
 
 class _LNotificationsState extends State<LNotifications> {
+  static const _newJobType = 'new_job_posting';
+  static const _storage = FlutterSecureStorage();
   static const _teal = Color(0xFF237F7D);
   final _input = TextEditingController();
   final _service = MessagingService();
@@ -71,6 +83,14 @@ class _LNotificationsState extends State<LNotifications> {
   late final String? _uid;
   Stream<List<ChatConversation>>? _threads;
   Stream<List<ChatMessage>>? _messages;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _jobSubscription;
+  final _jobPostings = <String, Map<String, dynamic>>{};
+  final _readJobs = <String>{};
+  Future<void> _saveReadJobs = Future.value();
+  bool _jobReadStateLoaded = false;
+
+  String get _readJobsKey =>
+      'locum_read_job_postings:${FirebaseAuth.instance.app.options.projectId}:$_uid';
 
   bool get _sameAccount =>
       _uid != null && FirebaseAuth.instance.currentUser?.uid == _uid;
@@ -78,9 +98,38 @@ class _LNotificationsState extends State<LNotifications> {
   @override
   void initState() {
     super.initState();
-    _uid = FirebaseAuth.instance.currentUser?.uid;
+    final user = FirebaseAuth.instance.currentUser;
+    _uid = user?.uid;
     if (_uid != null) {
       _notificationStream = _notificationService.watchMyNotifications();
+      if (!_openedDirectly) {
+        unawaited(_loadReadJobs());
+        final joinedAt = user?.metadata.creationTime;
+        _jobSubscription = JobService().getAvailableJobs().listen(
+          (snapshot) {
+            if (!mounted || !_sameAccount) return;
+            setState(() {
+              _jobPostings.clear();
+              for (final doc in snapshot.docs) {
+                final job = doc.data();
+                final postedAt = job['createdAt'];
+                if (!doc.metadata.hasPendingWrites &&
+                    job['status'] == 'available' &&
+                    postedAt is Timestamp &&
+                    (joinedAt == null ||
+                        !postedAt.toDate().isBefore(joinedAt))) {
+                  _jobPostings[doc.id] = job;
+                }
+              }
+            });
+          },
+          onError: (Object error) {
+            if (!mounted || !_sameAccount) return;
+            setState(_jobPostings.clear);
+            debugPrint('Unable to load new job postings: $error');
+          },
+        );
+      }
     }
 
     if (_uid != null) {
@@ -128,6 +177,7 @@ class _LNotificationsState extends State<LNotifications> {
 
   @override
   void dispose() {
+    unawaited(_jobSubscription?.cancel());
     _input.dispose();
     super.dispose();
   }
@@ -198,14 +248,82 @@ class _LNotificationsState extends State<LNotifications> {
     }
   }
 
-  Future<void> _readNotification(AppNotification item) async {
-    if (_uid == null || FirebaseAuth.instance.currentUser?.uid != _uid ||
-        item.recipientId != _uid || item.isRead ||
+  Future<void> _loadReadJobs() async {
+    Set<String> savedJobIds = {};
+    try {
+      final saved = await _storage.read(key: _readJobsKey);
+      if (saved != null) {
+        final ids = jsonDecode(saved);
+        if (ids is List) savedJobIds = ids.whereType<String>().toSet();
+      }
+    } catch (error) {
+      debugPrint('Unable to restore read job notifications: $error');
+    }
+    if (!mounted || !_sameAccount) return;
+    setState(() {
+      _readJobs.addAll(savedJobIds);
+      _jobReadStateLoaded = true;
+    });
+  }
+
+  Iterable<AppNotification> get _jobNotifications sync* {
+    if (!_sameAccount || !_jobReadStateLoaded) return;
+    for (final entry in _jobPostings.entries) {
+      final job = entry.value;
+      final name = job['placeName'];
+      yield AppNotification(
+        id: '${_newJobType}_${entry.key}',
+        recipientId: _uid!,
+        senderId: job['clinicOwnerId']?.toString() ?? '',
+        type: _newJobType,
+        applicationId: '',
+        jobId: entry.key,
+        text: name is String && name.trim().isNotEmpty
+            ? 'New job posting at ${name.trim()}.'
+            : 'A new locum job has been posted.',
+        isRead: _readJobs.contains(entry.key),
+        createdAt: job['createdAt'] as Timestamp,
+      );
+    }
+  }
+
+  void _openJobPosting(String jobId) {
+    final job = _jobPostings[jobId];
+    if (job == null) return;
+    if (!_readJobs.contains(jobId)) {
+      setState(() => _readJobs.add(jobId));
+      final key = _readJobsKey;
+      final receipts = jsonEncode(_readJobs.toList());
+      _saveReadJobs = _saveReadJobs.then((_) async {
+        try {
+          await _storage.write(key: key, value: receipts);
+        } catch (error) {
+          debugPrint('Unable to save read job notifications: $error');
+        }
+      });
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LJobDetails(jobId: jobId, job: job),
+      ),
+    );
+  }
+
+  Future<void> _readNotification(NotificationGroup item) async {
+    if (_uid == null ||
+        FirebaseAuth.instance.currentUser?.uid != _uid ||
+        item.recipientId != _uid ||
+        item.isRead ||
         !_markingNotifications.add(item.id)) {
       return;
     }
     try {
-      await _notificationService.markAsRead(item.id);
+      for (final member in item.items) {
+        if (FirebaseAuth.instance.currentUser?.uid != _uid) return;
+        if (!member.isRead) {
+          await _notificationService.markAsRead(member.id);
+        }
+      }
     } catch (_) {
       if (mounted && FirebaseAuth.instance.currentUser?.uid == _uid) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -473,11 +591,15 @@ class _LNotificationsState extends State<LNotifications> {
                         ),
                       )
                       .toList();
-            final events = !_sameAccount || notificationSnapshot.hasError
+            final rawEvents = !_sameAccount || notificationSnapshot.hasError
                 ? <AppNotification>[]
                 : (notificationSnapshot.data ?? <AppNotification>[])
-                    .where((item) => item.recipientId == _uid)
-                    .toList();
+                      .where((item) => item.recipientId == _uid)
+                      .toList();
+            final events = groupNotifications([
+              ...rawEvents,
+              ..._jobNotifications,
+            ]);
             return DefaultTabController(
               length: 2,
               child: Column(
@@ -509,9 +631,12 @@ class _LNotificationsState extends State<LNotifications> {
                           tabs: [
                             Tab(
                               text:
-                                  'Notifications (${events.length})',
+                                  'Notifications (${events.where((item) => !item.isRead).length})',
                             ),
-                            Tab(text: 'Messages (${threads.length})'),
+                            Tab(
+                              text:
+                                  'Messages (${threads.where((thread) => thread.isUnread).length})',
+                            ),
                           ],
                         ),
                       ],
@@ -522,9 +647,9 @@ class _LNotificationsState extends State<LNotifications> {
                       children: [
                         !_sameAccount
                             ? _empty('Please sign in again')
-                            : notificationSnapshot.hasError
+                            : events.isEmpty && notificationSnapshot.hasError
                             ? _empty('Unable to load notifications')
-                            : !notificationSnapshot.hasData
+                            : events.isEmpty && !notificationSnapshot.hasData
                             ? const Center(child: CircularProgressIndicator())
                             : events.isEmpty
                             ? _empty('No notifications yet')
@@ -532,8 +657,33 @@ class _LNotificationsState extends State<LNotifications> {
                                 itemCount: events.length,
                                 itemBuilder: (context, index) {
                                   final item = events[index];
-                                  return _row(item.text, !item.isRead,
-                                      () => _readNotification(item));
+                                  return _row(item.text, !item.isRead, () {
+                                    if (!_sameAccount ||
+                                        item.recipientId != _uid) {
+                                      return;
+                                    }
+                                    final event = item.items.first;
+                                    if (event.type == _newJobType) {
+                                      _openJobPosting(event.jobId);
+                                      return;
+                                    }
+                                    final type = event.type;
+                                    _readNotification(item);
+                                    if (type == 'account_approved') {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const LAccountVerification(),
+                                        ),
+                                      );
+                                    } else if (type == 'new_message') {
+                                      DefaultTabController.of(context)
+                                          .animateTo(1);
+                                    } else if (type == 'application_approved' ||
+                                        type == 'application_rejected') {
+                                      widget.onOpenJobStatus?.call();
+                                    }
+                                  });
                                 },
                               ),
                         !_sameAccount
@@ -549,15 +699,20 @@ class _LNotificationsState extends State<LNotifications> {
                                     .map(
                                       (thread) =>
                                           StreamBuilder<
-                                            DocumentSnapshot<Map<String, dynamic>>
+                                            DocumentSnapshot<
+                                              Map<String, dynamic>
+                                            >
                                           >(
                                             key: ValueKey(thread.id),
                                             stream: thread.jobId == null
                                                 ? null
                                                 : _nameStreams.putIfAbsent(
                                                     thread.jobId!,
-                                                    () => FirebaseFirestore.instance
-                                                        .collection('job_postings')
+                                                    () => FirebaseFirestore
+                                                        .instance
+                                                        .collection(
+                                                          'job_postings',
+                                                        )
                                                         .doc(thread.jobId!)
                                                         .snapshots(),
                                                   ),
@@ -565,7 +720,8 @@ class _LNotificationsState extends State<LNotifications> {
                                               if (!_sameAccount) {
                                                 return const SizedBox.shrink();
                                               }
-                                              final value = nameSnapshot.hasError
+                                              final value =
+                                                  nameSnapshot.hasError
                                                   ? null
                                                   : nameSnapshot.data
                                                         ?.data()?['placeName'];

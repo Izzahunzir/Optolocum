@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../services/practice_owner_profile_service.dart';
 import '../../services/real_backend_workflows.dart';
 
 import '../intro/intro_page.dart';
@@ -10,16 +11,81 @@ import 'CO_navigation.dart';
 import 'CO_verification_status.dart';
 import 'CO_account_verification.dart';
 
-class COProfile extends StatelessWidget {
+class COProfile extends StatefulWidget {
   const COProfile({
     super.key,
     this.auth,
-    this.name = 'Clinic Owner',
-    this.role = 'Practice Owner',
-    this.clinicName = 'Clinic details not provided',
+    this.profileService,
+    this.name,
+    this.clinicName,
   });
+
   final FirebaseAuth? auth;
-  final String name, role, clinicName;
+  final PracticeOwnerProfileService? profileService;
+  final String? name, clinicName;
+
+  @override
+  State<COProfile> createState() => _COProfileState();
+}
+
+class _COProfileState extends State<COProfile> {
+  late final _auth = widget.auth ?? FirebaseAuth.instance;
+  late final _authChanges = _auth.authStateChanges();
+  late final _profiles = widget.profileService ?? PracticeOwnerProfileService();
+
+  Widget _header() {
+    if (widget.name != null && widget.clinicName != null) {
+      return _profileNames(widget.name!, widget.clinicName!);
+    }
+    return StreamBuilder<User?>(
+      stream: _authChanges,
+      builder: (context, _) {
+        final user = _auth.currentUser;
+        if (user == null) return const SizedBox.shrink();
+
+        return StreamBuilder<Map<String, dynamic>?>(
+          key: ValueKey(user.uid),
+          stream: _profiles.watch(user.uid),
+          builder: (context, snapshot) {
+            if (_auth.currentUser?.uid != user.uid) {
+              return const SizedBox.shrink();
+            }
+            final profile = snapshot.data;
+            final name =
+                _nonBlank(profile?['fullName']) ??
+                _nonBlank(user.displayName) ??
+                '';
+            return _profileNames(
+              widget.name ?? name,
+              widget.clinicName ?? _nonBlank(profile?['clinicName']) ?? '',
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String? _nonBlank(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+  Widget _profileNames(String name, String clinicName) => Column(
+    children: [
+      if (name.isNotEmpty)
+        Text(
+          name,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+      if (clinicName.isNotEmpty) ...[
+        if (name.isNotEmpty) const SizedBox(height: 6),
+        Text(
+          clinicName,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 17),
+        ),
+      ],
+    ],
+  );
 
   void _help(BuildContext context) => showDialog<void>(
     context: context,
@@ -72,10 +138,12 @@ class COProfile extends StatelessWidget {
     final confirmed = await showLogoutDialog(context);
     if (confirmed != true || !context.mounted) return;
     try {
-      if (auth == null && realBackendEnabled && realBackendWorkflows != null) {
+      if (widget.auth == null &&
+          realBackendEnabled &&
+          realBackendWorkflows != null) {
         await realBackendWorkflows!.signOut();
       } else {
-        await (auth ?? FirebaseAuth.instance).signOut();
+        await _auth.signOut();
       }
     } catch (_) {
       if (!context.mounted) return;
@@ -86,7 +154,9 @@ class COProfile extends StatelessWidget {
     }
     if (!context.mounted) return;
     coVerificationStatus.value = COVerificationStatus.unverified;
-    if (auth == null && realBackendEnabled && realBackendWorkflows != null) {
+    if (widget.auth == null &&
+        realBackendEnabled &&
+        realBackendWorkflows != null) {
       Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     }
@@ -133,26 +203,7 @@ class COProfile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 28),
-                  Text(
-                    name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    role,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 17),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    clinicName,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 17),
-                  ),
+                  _header(),
                   const SizedBox(height: 48),
                   option(
                     'Account Verification',
@@ -160,7 +211,8 @@ class COProfile extends StatelessWidget {
                     () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (_) => const COAccountVerification(),
+                        builder: (_) =>
+                            COAccountVerification(auth: widget.auth),
                       ),
                     ),
                   ),

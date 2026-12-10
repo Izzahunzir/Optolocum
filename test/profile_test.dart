@@ -12,6 +12,7 @@ void main() {
     'Profile supports help, contact, live status and confirmed logout',
     (tester) async {
       final auth = _Auth();
+      when(() => auth.authStateChanges()).thenAnswer((_) => Stream.value(null));
       when(() => auth.signOut()).thenAnswer((_) async {});
       coVerificationStatus.value = COVerificationStatus.unverified;
       addTearDown(
@@ -41,7 +42,7 @@ void main() {
       expect(find.text('Complete Your Profile'), findsNothing);
       coVerificationStatus.value = COVerificationStatus.approved;
       await tester.pumpAndSettle();
-      expect(find.text('Verified'), findsOneWidget);
+      expect(find.text('Account Verified'), findsOneWidget);
       expect(find.text('Complete Your Profile'), findsNothing);
       coVerificationStatus.value = COVerificationStatus.rejected;
       await tester.pumpAndSettle();

@@ -71,6 +71,16 @@ service cloud.firestore {
       allow delete: if false;
       allow get, list: if isAdmin();
     }
+    // System notifications are created by the Admin SDK in the review transaction.
+    match /notifications/{notificationId} {
+      allow get, list: if activeSession() && resource.data.recipientId == request.auth.uid;
+      allow update: if activeSession() && resource.data.recipientId == request.auth.uid
+        && resource.data.isRead == false && resource.data.readAt == null
+        && request.resource.data.isRead == true && request.resource.data.readAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt']);
+      allow create, delete: if false;
+    }
+
     match /locum_profiles/{locumId} {
       allow get: if activeSession() && request.auth.uid == locumId;
       allow list: if false;

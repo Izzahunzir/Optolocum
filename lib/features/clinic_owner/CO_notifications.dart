@@ -5,10 +5,12 @@ import '../../services/messaging_services.dart';
 import '../../services/notification_service.dart';
 import '../../services/application_service.dart';
 
+import 'CO_account_verification.dart';
 import 'CO_navigation.dart';
 import 'CO_mainpage.dart';
 import 'CO_profile.dart';
 import 'CO_messages.dart';
+import 'CO_locum_activity.dart';
 
 class CONotification {
   const CONotification({
@@ -133,14 +135,19 @@ class _CONotificationsState extends State<CONotifications> {
     );
   }
 
-  Future<void> _readNotification(AppNotification item) async {
+  Future<void> _readNotification(NotificationGroup item) async {
     if (_uid == null || FirebaseAuth.instance.currentUser?.uid != _uid ||
         item.recipientId != _uid || item.isRead ||
         !_markingNotifications.add(item.id)) {
       return;
     }
     try {
-      await _notificationService.markAsRead(item.id);
+      for (final member in item.items) {
+        if (FirebaseAuth.instance.currentUser?.uid != _uid) return;
+        if (!member.isRead) {
+          await _notificationService.markAsRead(member.id);
+        }
+      }
     } catch (_) {
       if (mounted && FirebaseAuth.instance.currentUser?.uid == _uid) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -160,11 +167,12 @@ class _CONotificationsState extends State<CONotifications> {
     AsyncSnapshot<List<AppNotification>> notificationSnapshot,
   ) {
     final active = _uid != null && FirebaseAuth.instance.currentUser?.uid == _uid;
-    final events = !active || notificationSnapshot.hasError
+    final rawEvents = !active || notificationSnapshot.hasError
         ? <AppNotification>[]
         : (notificationSnapshot.data ?? <AppNotification>[])
             .where((item) => item.recipientId == _uid)
             .toList();
+    final events = groupNotifications(rawEvents);
     Widget empty(String text) => Center(
       child: Text(text, style: const TextStyle(color: Colors.grey)),
     );
@@ -241,8 +249,8 @@ class _CONotificationsState extends State<CONotifications> {
             indicatorSize: TabBarIndicatorSize.tab,
             dividerColor: Colors.transparent,
             tabs: [
-              Tab(text: 'Notifications (${events.length})'),
-              Tab(text: 'Messages (${threads.length})'),
+              Tab(text: 'Notifications (${events.where((item) => !item.isRead).length})'),
+              Tab(text: 'Messages (${threads.where((thread) => thread.isUnread).length})'),
             ],
           ),
         ),
@@ -260,8 +268,30 @@ class _CONotificationsState extends State<CONotifications> {
                     itemCount: events.length,
                     itemBuilder: (context, index) {
                       final item = events[index];
-                      return row(item.text, !item.isRead,
-                          () => _readNotification(item));
+                      return row(item.text, !item.isRead, () {
+                        if (FirebaseAuth.instance.currentUser?.uid != _uid ||
+                            item.recipientId != _uid) {
+                          return;
+                        }
+                        final type = item.items.first.type;
+                        _readNotification(item);
+                        if (type == 'account_approved') {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const COAccountVerification(),
+                            ),
+                          );
+                        } else if (type == 'new_message') {
+                          DefaultTabController.of(context).animateTo(1);
+                        } else if (type == 'new_application') {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const COLocumActivity(),
+                            ),
+                          );
+                        }
+                      });
                     },
                   ),
             messageError != null

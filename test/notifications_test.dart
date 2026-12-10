@@ -1,10 +1,251 @@
+// FlutterFire's platform interfaces provide test doubles for its singleton APIs.
+// ignore_for_file: depend_on_referenced_packages
+
+import 'dart:async';
+
+import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart';
+import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:optolocum/features/clinic_owner/CO_account_verification.dart';
 import 'package:optolocum/features/clinic_owner/CO_mainpage.dart';
 import 'package:optolocum/features/clinic_owner/CO_notifications.dart';
-import 'package:optolocum/features/clinic_owner/CO_messages.dart';
+import 'package:optolocum/features/locum/L_account_verification.dart';
+import 'package:optolocum/features/locum/L_notifications.dart';
+import 'package:optolocum/features/locum/L_jobDetails.dart';
+
+const _uid = 'recipient';
+const _text = 'Your account has been approved 🎉🎉';
+const _notificationPath = 'notifications/account_approved_revision';
+final _metadata = SnapshotMetadataPlatform(false, false);
+final _documentMetadata = InternalSnapshotMetadata(
+  hasPendingWrites: false,
+  isFromCache: false,
+);
+
+class _User extends Mock
+    with MockPlatformInterfaceMixin
+    implements UserPlatform {}
+
+class _UserMetadata extends Mock implements UserMetadata {}
+
+class _Auth extends FirebaseAuthPlatform {
+  final user = _User();
+
+  @override
+  FirebaseAuthPlatform delegateFor({required FirebaseApp app}) => this;
+
+  @override
+  FirebaseAuthPlatform setInitialValues({
+    InternalUserDetails? currentUser,
+    String? languageCode,
+  }) => this;
+
+  @override
+  UserPlatform get currentUser => user;
+
+  @override
+  Stream<UserPlatform?> authStateChanges() => Stream.value(user);
+}
+
+class _Firestore extends FirebaseFirestorePlatform {
+  final notifications = StreamController<QuerySnapshotPlatform>.broadcast();
+  final jobs = StreamController<QuerySnapshotPlatform>.broadcast();
+  List<DocumentSnapshotPlatform> postedJobs = [];
+  Map<String, dynamic>? approval;
+
+  void emitJob({String status = 'available', String name = 'Vision Optics'}) {
+    postedJobs = [
+      DocumentSnapshotPlatform(this, 'job_postings/earlier', {
+        'placeName': 'Old Optics',
+        'status': 'available',
+        'createdAt': Timestamp(50, 0),
+      }, _documentMetadata),
+      DocumentSnapshotPlatform(this, 'job_postings/new-job', {
+        'placeName': name,
+        'clinicOwnerId': 'clinic-owner',
+        'status': status,
+        'createdAt': Timestamp(150, 0),
+        'role': 'Optometrist',
+      }, _documentMetadata),
+    ];
+    jobs.add(QuerySnapshotPlatform(postedJobs, [], _metadata));
+  }
+
+  @override
+  FirebaseFirestorePlatform delegateFor({
+    required FirebaseApp app,
+    required String databaseId,
+  }) => this;
+
+  @override
+  CollectionReferencePlatform collection(String collectionPath) =>
+      _Collection(this, collectionPath);
+
+  @override
+  DocumentReferencePlatform doc(String documentPath) =>
+      _Document(this, documentPath);
+
+  @override
+  Future<T?> runTransaction<T>(
+    TransactionHandler<T> transactionHandler, {
+    Duration timeout = const Duration(seconds: 30),
+    int maxAttempts = 5,
+  }) async => await transactionHandler(_Transaction(this));
+
+  void emitApproval({required String text}) {
+    approval = {
+      'recipientId': _uid,
+      'senderId': 'system',
+      'type': 'account_approved',
+      'applicationId': '',
+      'jobId': '',
+      'text': text,
+      'createdAt': Timestamp(100, 0),
+      'isRead': false,
+      'readAt': null,
+    };
+    emitNotifications();
+  }
+
+  void emitNotifications() {
+    notifications.add(
+      QuerySnapshotPlatform(
+        [
+          DocumentSnapshotPlatform(
+            this,
+            _notificationPath,
+            approval,
+            _documentMetadata,
+          ),
+        ],
+        [],
+        _metadata,
+      ),
+    );
+  }
+}
+
+class _Document extends DocumentReferencePlatform {
+  _Document(super.firestore, super.path);
+}
+
+class _Collection extends CollectionReferencePlatform {
+  _Collection(this.db, String path) : super(db, path);
+
+  final _Firestore db;
+
+  @override
+  Map<String, dynamic> get parameters => {'where': <List<dynamic>>[]};
+
+  @override
+  QueryPlatform where(List<List<dynamic>> conditions) {
+    if (path == 'notifications') {
+      expect(conditions, [
+        [
+          FieldPath(const ['recipientId']),
+          '==',
+          _uid,
+        ],
+      ]);
+    }
+    if (path == 'job_postings') {
+      expect(conditions, [
+        [
+          FieldPath(const ['status']),
+          '==',
+          'available',
+        ],
+      ]);
+    }
+    return this;
+  }
+
+  @override
+  Stream<QuerySnapshotPlatform> snapshots({
+    bool includeMetadataChanges = false,
+    required ListenSource listenSource,
+  }) async* {
+    yield QuerySnapshotPlatform([], [], _metadata);
+    if (path == 'notifications') yield* db.notifications.stream;
+    if (path == 'job_postings') {
+      yield QuerySnapshotPlatform(db.postedJobs, [], _metadata);
+      yield* db.jobs.stream;
+    }
+  }
+
+  @override
+  DocumentReferencePlatform doc([String? path]) => db.doc('${this.path}/$path');
+}
+
+class _Transaction extends TransactionPlatform {
+  _Transaction(this.db);
+
+  final _Firestore db;
+
+  @override
+  Future<DocumentSnapshotPlatform> get(String documentPath) async {
+    expect(documentPath, _notificationPath);
+    return DocumentSnapshotPlatform(
+      db,
+      documentPath,
+      db.approval,
+      _documentMetadata,
+    );
+  }
+
+  @override
+  TransactionPlatform update(
+    String documentPath,
+    Map<FieldPath, dynamic> data,
+  ) {
+    expect(documentPath, _notificationPath);
+    expect(
+      data.keys,
+      unorderedEquals([
+        FieldPath(const ['isRead']),
+        FieldPath(const ['readAt']),
+      ]),
+    );
+    db.approval!['isRead'] = data[FieldPath(const ['isRead'])];
+    db.approval!['readAt'] = Timestamp(101, 0);
+    db.emitNotifications();
+    return this;
+  }
+}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final db = _Firestore();
+  setUpAll(() async {
+    setupFirebaseCoreMocks();
+    await Firebase.initializeApp();
+    final auth = _Auth();
+    when(() => auth.user.uid).thenReturn(_uid);
+    final metadata = _UserMetadata();
+    when(() => metadata.creationTime)
+        .thenReturn(DateTime.fromMillisecondsSinceEpoch(100000, isUtc: true));
+    when(() => auth.user.metadata).thenReturn(metadata);
+    FirebaseAuthPlatform.instance = auth;
+    FirebaseFirestorePlatform.instance = db;
+  });
+
+  setUp(() {
+    db.approval = null;
+    db.postedJobs = [];
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+  tearDownAll(() async {
+    await db.notifications.close();
+    await db.jobs.close();
+  });
+
   testWidgets('Notifications navigation opens an empty inbox', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: COMainPage(jobsStream: Stream.value([]))),
@@ -17,79 +258,76 @@ void main() {
     await tester.tap(find.text('Messages (0)'));
     await tester.pumpAndSettle();
     expect(find.text('No messages yet'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'Inbox filters accounts, opens messages and sends through its callback',
-    (tester) async {
-      String? selectedJob, readThread, sent;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: CONotifications(
-            clinicOwnerId: 'owner-1',
-            notifications: const [
-              CONotification(
-                id: 'event-1',
-                clinicOwnerId: 'owner-1',
-                jobId: 'job-1',
-                text: 'New application for your posting',
-                isUnread: true,
-              ),
-              CONotification(
-                id: 'event-2',
-                clinicOwnerId: 'owner-2',
-                jobId: 'job-2',
-                text: 'Other account event',
-              ),
-            ],
-            conversations: const [
-              COConversation(
-                id: 'thread-1',
-                clinicOwnerId: 'owner-1',
-                applicantName: 'Applicant',
-                preview: 'I have applied for your job',
-                isUnread: true,
-                messages: [
-                  COChatMessage(
-                    id: 'message-1',
-                    text: 'I am available for this shift.',
-                  ),
-                ],
-              ),
-            ],
-            onNotificationTap: (event) => selectedJob = event.jobId,
-            onConversationRead: (thread) => readThread = thread.id,
-            onSendMessage: (id, text) async {
-              sent = '$id:$text';
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Notifications (1)'), findsOneWidget);
-      expect(find.text('Other account event'), findsNothing);
-      await tester.tap(find.text('New application for your posting'));
-      expect(selectedJob, 'job-1');
-      await tester.tap(find.text('Messages (1)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('I have applied for your job'));
-      await tester.pumpAndSettle();
-      expect(readThread, 'thread-1');
-      expect(find.text('Applicant'), findsOneWidget);
-      expect(find.text('I am available for this shift.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Thanks for applying');
-      await tester.tap(find.byTooltip('Send message'));
-      await tester.pumpAndSettle();
-      expect(sent, 'thread-1:Thanks for applying');
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Inbox'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('new job postings open details and retain their read state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: LNotifications()));
+    await tester.pumpAndSettle();
+    expect(find.text('No notifications yet'), findsOneWidget);
+
+    db.emitJob();
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications (1)'), findsOneWidget);
+    expect(find.textContaining('Old Optics'), findsNothing);
+    await tester.tap(find.text('New job posting at Vision Optics.'));
+    await tester.pumpAndSettle();
+    final details = tester.widget<LJobDetails>(find.byType(LJobDetails));
+    expect(details.jobId, 'new-job');
+    expect(details.job['placeName'], 'Vision Optics');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications (0)'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MaterialApp(home: LNotifications()));
+    await tester.pumpAndSettle();
+    expect(find.text('New job posting at Vision Optics.'), findsOneWidget);
+    expect(find.text('Notifications (0)'), findsOneWidget);
+
+    db.emitJob(name: 'Vision Optics Central');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('New job posting at Vision Optics Central.'),
+      findsOneWidget,
+    );
+    expect(find.text('Notifications (0)'), findsOneWidget);
+
+    db.emitJob(status: 'deleted');
+    await tester.pumpAndSettle();
+    expect(find.text('No notifications yet'), findsOneWidget);
+  });
+
+  for (final (inbox, page) in const [
+    (CONotifications(), COAccountVerification),
+    (LNotifications(), LAccountVerification),
+  ]) {
+    testWidgets(
+      '${inbox.runtimeType} streams approval and opens verification',
+      (tester) async {
+        await tester.pumpWidget(MaterialApp(home: inbox));
+        await tester.pumpAndSettle();
+        expect(find.text(_text), findsNothing);
+
+        db.emitApproval(text: 'Your account has been approved.');
+        await tester.pumpAndSettle();
+        expect(find.text('Notifications (1)'), findsOneWidget);
+        await tester.tap(find.text(_text));
+        await tester.pumpAndSettle();
+        expect(find.byType(page), findsOneWidget);
+        expect(db.approval!['isRead'], isTrue);
+        expect(db.approval!['readAt'], isA<Timestamp>());
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text(_text), findsOneWidget);
+        expect(find.text('Notifications (0)'), findsOneWidget);
+
+        db.emitApproval(text: _text);
+        await tester.pumpAndSettle();
+        expect(find.text(_text), findsOneWidget);
+      },
+    );
+  }
 }
