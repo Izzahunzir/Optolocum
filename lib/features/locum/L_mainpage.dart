@@ -96,7 +96,13 @@ class _LMainPageState extends State<LMainPage> {
       child: _tab == 1
           ? const LJobStatus()
           : _tab == 2
-          ? const LNotifications()
+          ? LNotifications(
+              onOpenJobStatus: () => setState(() {
+                _tab = 1;
+                _showContactUs = false;
+                _showSavedJobs = false;
+              }),
+            )
           : _tab == 3
           ? const LSavedJob()
           : _tab == 4
