@@ -5,6 +5,7 @@ import '../../services/messaging_services.dart';
 import '../../services/notification_service.dart';
 import '../../services/application_service.dart';
 
+import 'CO_account_verification.dart';
 import 'CO_navigation.dart';
 import 'CO_mainpage.dart';
 import 'CO_profile.dart';
@@ -274,7 +275,13 @@ class _CONotificationsState extends State<CONotifications> {
                         }
                         final type = item.items.first.type;
                         _readNotification(item);
-                        if (type == 'new_message') {
+                        if (type == 'account_approved') {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const COAccountVerification(),
+                            ),
+                          );
+                        } else if (type == 'new_message') {
                           DefaultTabController.of(context).animateTo(1);
                         } else if (type == 'new_application') {
                           Navigator.push(

@@ -48,9 +48,15 @@ class NotificationGroup {
   String get recipientId => items.first.recipientId;
   bool get isRead => items.every((item) => item.isRead);
   Timestamp? get createdAt => items.last.createdAt;
-  String get text => items.length == 1
-      ? items.first.text
-      : 'You have received ${items.length} new messages.';
+  String get text {
+    if (items.first.type == 'account_approved') {
+      // Older approvals may have been stored before the confetti was added.
+      return 'Your account has been approved 🎉🎉';
+    }
+    return items.length == 1
+        ? items.first.text
+        : 'You have received ${items.length} new messages.';
+  }
 }
 
 /// Fixed 60-second window starting at the first message in each group.

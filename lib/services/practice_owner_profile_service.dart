@@ -1,6 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class PracticeOwnerProfileService {
+  Stream<Map<String, dynamic>?> watch(String uid) => FirebaseFirestore.instance
+      .collection('practice_owner_profiles')
+      .doc(uid)
+      .snapshots()
+      .map((snapshot) => snapshot.data());
+
   Future<void> create({
     required String uid,
     required String fullName,

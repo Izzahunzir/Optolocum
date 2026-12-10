@@ -21,6 +21,9 @@ class _Query extends Mock implements Query<Map<String, dynamic>> {}
 class _Reference extends Mock
     implements DocumentReference<Map<String, dynamic>> {}
 
+class _Snapshot extends Mock
+    implements DocumentSnapshot<Map<String, dynamic>> {}
+
 void main() {
   test(
     'createJob stores owner, schema, status, and returns document ID',
@@ -32,6 +35,19 @@ void main() {
       final reference = _Reference();
       when(() => auth.currentUser).thenReturn(user);
       when(() => user.uid).thenReturn('owner-1');
+      for (final (path, data) in [
+        ('account_management', {'trustedAccountType': 'practice_owner'}),
+        ('practice_owner_profiles', {'verificationStatus': 'approved'}),
+      ]) {
+        final profiles = _Collection();
+        final owner = _Reference();
+        final snapshot = _Snapshot();
+        when(() => firestore.collection(path)).thenReturn(profiles);
+        when(() => profiles.doc('owner-1')).thenReturn(owner);
+        when(() => owner.get(const GetOptions(source: Source.server)))
+            .thenAnswer((_) async => snapshot);
+        when(() => snapshot.data()).thenReturn(data);
+      }
       when(() => firestore.collection('job_postings')).thenReturn(collection);
       when(() => reference.id).thenReturn('new-job');
       when(() => collection.add(any())).thenAnswer((_) async => reference);
