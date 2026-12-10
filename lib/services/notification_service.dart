@@ -38,6 +38,66 @@ class AppNotification {
   }
 }
 
+/// A display-only group. Original notification documents remain unchanged.
+class NotificationGroup {
+  NotificationGroup(List<AppNotification> items)
+      : items = List.unmodifiable(items);
+
+  final List<AppNotification> items;
+  String get id => items.first.id;
+  String get recipientId => items.first.recipientId;
+  bool get isRead => items.every((item) => item.isRead);
+  Timestamp? get createdAt => items.last.createdAt;
+  String get text => items.length == 1
+      ? items.first.text
+      : 'You have received ${items.length} new messages.';
+}
+
+/// Fixed 60-second window starting at the first message in each group.
+/// A message arriving after a previous notification was read starts a new group.
+List<NotificationGroup> groupNotifications(List<AppNotification> events) {
+  int compareTime(Timestamp? a, Timestamp? b) {
+    if (a == null) return b == null ? 0 : 1;
+    if (b == null) return -1;
+    return a.compareTo(b);
+  }
+
+  final ordered = [...events]..sort((a, b) {
+    final order = compareTime(a.createdAt, b.createdAt);
+    return order == 0 ? a.id.compareTo(b.id) : order;
+  });
+  final groups = <List<AppNotification>>[];
+  final current = <String, List<AppNotification>>{};
+  for (final item in ordered) {
+    final time = item.createdAt;
+    if (item.type != 'new_message' || time == null) {
+      groups.add([item]);
+      continue;
+    }
+    final key = '${item.recipientId}/${item.senderId}/${item.applicationId}';
+    final previous = current[key];
+    if (previous != null &&
+        time.toDate().difference(previous.first.createdAt!.toDate()) <
+            const Duration(seconds: 60) &&
+        !previous.any((old) => old.isRead &&
+            (old.readAt == null || time.compareTo(old.readAt!) >= 0))) {
+      previous.add(item);
+    } else {
+      final next = <AppNotification>[item];
+      groups.add(next);
+      current[key] = next;
+    }
+  }
+  return groups.map(NotificationGroup.new).toList()..sort((a, b) {
+    final order = compareTime(a.createdAt, b.createdAt);
+    // Keep unresolved server timestamps last, as in the original stream.
+    if (a.createdAt == null || b.createdAt == null) {
+      return order == 0 ? a.id.compareTo(b.id) : order;
+    }
+    return order == 0 ? a.id.compareTo(b.id) : -order;
+  });
+}
+
 class NotificationService {
   NotificationService({FirebaseFirestore? firestore, FirebaseAuth? auth})
     : _firestore = firestore ?? FirebaseFirestore.instance,

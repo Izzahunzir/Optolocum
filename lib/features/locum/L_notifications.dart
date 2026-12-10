@@ -46,8 +46,10 @@ class LNotifications extends StatefulWidget {
     this.onConversationRead,
     this.onSendMessage,
     this.initialConversation,
+    this.onOpenJobStatus,
   });
   final LocumConversation? initialConversation;
+  final VoidCallback? onOpenJobStatus;
   final List<LocumNotification> notifications;
   final List<LocumConversation> conversations;
   final ValueChanged<LocumNotification>? onNotificationTap;
@@ -198,14 +200,19 @@ class _LNotificationsState extends State<LNotifications> {
     }
   }
 
-  Future<void> _readNotification(AppNotification item) async {
+  Future<void> _readNotification(NotificationGroup item) async {
     if (_uid == null || FirebaseAuth.instance.currentUser?.uid != _uid ||
         item.recipientId != _uid || item.isRead ||
         !_markingNotifications.add(item.id)) {
       return;
     }
     try {
-      await _notificationService.markAsRead(item.id);
+      for (final member in item.items) {
+        if (FirebaseAuth.instance.currentUser?.uid != _uid) return;
+        if (!member.isRead) {
+          await _notificationService.markAsRead(member.id);
+        }
+      }
     } catch (_) {
       if (mounted && FirebaseAuth.instance.currentUser?.uid == _uid) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -473,11 +480,12 @@ class _LNotificationsState extends State<LNotifications> {
                         ),
                       )
                       .toList();
-            final events = !_sameAccount || notificationSnapshot.hasError
+            final rawEvents = !_sameAccount || notificationSnapshot.hasError
                 ? <AppNotification>[]
                 : (notificationSnapshot.data ?? <AppNotification>[])
                     .where((item) => item.recipientId == _uid)
                     .toList();
+            final events = groupNotifications(rawEvents);
             return DefaultTabController(
               length: 2,
               child: Column(
@@ -511,7 +519,7 @@ class _LNotificationsState extends State<LNotifications> {
                               text:
                                   'Notifications (${events.where((item) => !item.isRead).length})',
                             ),
-                            Tab(text: 'Messages (${threads.length})'),
+                            Tab(text: 'Messages (${threads.where((thread) => thread.isUnread).length})'),
                           ],
                         ),
                       ],
@@ -532,8 +540,20 @@ class _LNotificationsState extends State<LNotifications> {
                                 itemCount: events.length,
                                 itemBuilder: (context, index) {
                                   final item = events[index];
-                                  return _row(item.text, !item.isRead,
-                                      () => _readNotification(item));
+                                  return _row(item.text, !item.isRead, () {
+                                    if (!_sameAccount ||
+                                        item.recipientId != _uid) {
+                                      return;
+                                    }
+                                    final type = item.items.first.type;
+                                    _readNotification(item);
+                                    if (type == 'new_message') {
+                                      DefaultTabController.of(context).animateTo(1);
+                                    } else if (type == 'application_approved' ||
+                                        type == 'application_rejected') {
+                                      widget.onOpenJobStatus?.call();
+                                    }
+                                  });
                                 },
                               ),
                         !_sameAccount
