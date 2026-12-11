@@ -126,171 +126,182 @@ class _CompanyOwnerSigninPageState extends State<CompanyOwnerSigninPage> {
               child: CustomPaint(painter: CompanyOwnerHeaderPainter()),
             ),
           ),
-          SafeArea(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(24, 56, 24, 32),
+          Positioned.fill(
+            child: SafeArea(
               child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(26, 34, 26, 22),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEAEAEA),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: AutofillGroup(
-                          child: Form(
-                            key: _formKey,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const Text(
-                                  'Login as a',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const Text(
-                                  'COMPANY OWNER',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.w700,
-                                    color: _blue,
-                                  ),
-                                ),
-                                const SizedBox(height: 28),
-                                const Text(
-                                  'Email',
-                                  style: TextStyle(fontSize: 13),
-                                ),
-                                const SizedBox(height: 5),
-                                TextFormField(
-                                  controller: emailController,
-                                  decoration: _decoration('ali@gmail.com'),
-                                  keyboardType: TextInputType.emailAddress,
-                                  autofillHints: const [AutofillHints.username],
-                                  textInputAction: TextInputAction.next,
-                                  autocorrect: false,
-                                  style: const TextStyle(fontSize: 14),
-                                  validator: (value) =>
-                                      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                          .hasMatch((value ?? '').trim())
-                                      ? null
-                                      : 'Enter a valid email address',
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'Password',
-                                  style: TextStyle(fontSize: 13),
-                                ),
-                                const SizedBox(height: 5),
-                                TextFormField(
-                                  controller: passwordController,
-                                  decoration: _decoration('').copyWith(
-                                    suffixIcon: IconButton(
-                                      tooltip: _obscurePassword
-                                          ? 'Show password'
-                                          : 'Hide password',
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility
-                                            : Icons.visibility_off,
-                                      ),
-                                      onPressed: () => setState(
-                                        () => _obscurePassword =
-                                            !_obscurePassword,
-                                      ),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 56,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(26, 34, 26, 22),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAEAEA),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: AutofillGroup(
+                            child: Form(
+                              key: _formKey,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Text(
+                                    'Login as a',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 23,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  obscureText: _obscurePassword,
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  autofillHints: const [AutofillHints.password],
-                                  textInputAction: TextInputAction.done,
-                                  onFieldSubmitted: (_) => _login(),
-                                  style: const TextStyle(fontSize: 14),
-                                  validator: (value) => (value ?? '').isEmpty
-                                      ? 'Enter your password'
-                                      : null,
-                                ),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const CompanyOwnerForgotPasswordPage(),
+                                  const Text(
+                                    'COMPANY OWNER',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 23,
+                                      fontWeight: FontWeight.w700,
+                                      color: _blue,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 28),
+                                  const Text(
+                                    'Email',
+                                    style: TextStyle(fontSize: 13),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  TextFormField(
+                                    controller: emailController,
+                                    decoration: _decoration('ali@gmail.com'),
+                                    keyboardType: TextInputType.emailAddress,
+                                    autofillHints: const [
+                                      AutofillHints.username,
+                                    ],
+                                    textInputAction: TextInputAction.next,
+                                    autocorrect: false,
+                                    style: const TextStyle(fontSize: 14),
+                                    validator: (value) =>
+                                        RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                            .hasMatch((value ?? '').trim())
+                                        ? null
+                                        : 'Enter a valid email address',
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Password',
+                                    style: TextStyle(fontSize: 13),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  TextFormField(
+                                    controller: passwordController,
+                                    decoration: _decoration('').copyWith(
+                                      suffixIcon: IconButton(
+                                        tooltip: _obscurePassword
+                                            ? 'Show password'
+                                            : 'Hide password',
+                                        icon: Icon(
+                                          _obscurePassword
+                                              ? Icons.visibility
+                                              : Icons.visibility_off,
+                                        ),
+                                        onPressed: () => setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
+                                        ),
                                       ),
                                     ),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Colors.black,
-                                    ),
-                                    child: const Text(
-                                      'Forgot Password?',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        decoration: TextDecoration.underline,
+                                    obscureText: _obscurePassword,
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    autofillHints: const [
+                                      AutofillHints.password,
+                                    ],
+                                    textInputAction: TextInputAction.done,
+                                    onFieldSubmitted: (_) => _login(),
+                                    style: const TextStyle(fontSize: 14),
+                                    validator: (value) => (value ?? '').isEmpty
+                                        ? 'Enter your password'
+                                        : null,
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const CompanyOwnerForgotPasswordPage(),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                ElevatedButton(
-                                  onPressed: _isSubmitting ? null : _login,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: _blue,
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size.fromHeight(48),
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  child: const Text('Login'),
-                                ),
-                                Wrap(
-                                  alignment: WrapAlignment.center,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    const Text(
-                                      "Don't have an account?",
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.of(context)
-                                          .push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  const CompanyOwnerSignupPage(),
-                                            ),
-                                          ),
                                       style: TextButton.styleFrom(
-                                        foregroundColor: const Color(
-                                          0xFFE64B57,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                        ),
+                                        foregroundColor: Colors.black,
                                       ),
                                       child: const Text(
-                                        'Sign up',
-                                        style: TextStyle(fontSize: 12),
+                                        'Forgot Password?',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          decoration: TextDecoration.underline,
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  ElevatedButton(
+                                    onPressed: _isSubmitting ? null : _login,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _blue,
+                                      foregroundColor: Colors.white,
+                                      minimumSize: const Size.fromHeight(48),
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    child: const Text('Login'),
+                                  ),
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      const Text(
+                                        "Don't have an account?",
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                      TextButton(
+                                        onPressed: () => Navigator.of(context)
+                                            .push(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    const CompanyOwnerSignupPage(),
+                                              ),
+                                            ),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: const Color(
+                                            0xFFE64B57,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Sign up',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
