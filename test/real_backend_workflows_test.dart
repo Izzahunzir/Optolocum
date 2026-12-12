@@ -264,6 +264,85 @@ void main() {
       },
     );
   }
+  test('an interrupted signup does not block another email or lose its retry', () async {
+    final ids = <String>[];
+    when(() => backend.postJson('/api/enrollment', any())).thenAnswer((call) async {
+      final body = call.positionalArguments[1] as Map;
+      ids.add(body['requestId'] as String);
+      if (ids.length == 1) throw const BackendException('offline');
+      return {
+        'data': {'uid': 'uid', 'accountType': 'locum'},
+      };
+    });
+    Future<void> enroll(String email) => service.enroll(
+      email: email,
+      password: 'password',
+      accountType: 'locum',
+      profile: {'fullName': 'Test', 'phoneNumber': '0123456789'},
+    );
+    await expectLater(enroll('first@example.com'), throwsA(isA<BackendException>()));
+    saved['real_enrollment_recovery_v1'] = saved.remove(saved.keys.single)!;
+    await enroll('second@example.com');
+    await enroll('first@example.com');
+    expect(ids[1], isNot(ids.first));
+    expect(ids.last, ids.first);
+    expect(saved, {'real_session_hint_v1_uid': 'locum'});
+  });
+
+  test('changing phone after a pre-upgrade failure reaches enrollment', () async {
+    final ids = <String>[];
+    when(() => backend.postJson('/api/enrollment', any())).thenAnswer((call) async {
+      final body = call.positionalArguments[1] as Map;
+      ids.add(body['requestId'] as String);
+      if (ids.length == 1) throw const BackendException('offline');
+      expect(body['profile']['phoneNumber'], '0123456789');
+      return {
+        'data': {'uid': 'uid', 'accountType': 'locum'},
+      };
+    });
+    Future<void> enroll(String phone) => service.enroll(
+      email: 'test@example.com',
+      password: 'password',
+      accountType: 'locum',
+      profile: {'fullName': 'Test', 'phoneNumber': phone},
+    );
+    await expectLater(enroll('0123456788'), throwsA(isA<BackendException>()));
+    final previous = saved.remove(saved.keys.single)!;
+    saved['real_enrollment_recovery_v1'] = previous;
+    await enroll('0123456789');
+    expect(ids.last, isNot(ids.first));
+    expect(saved['real_enrollment_recovery_v1'], previous);
+  });
+
+  test('older locum server retries name only and keeps phone for this user', () async {
+    final bodies = <Map>[];
+    when(() => backend.postJson('/api/enrollment', any())).thenAnswer((i) async {
+      bodies.add(i.positionalArguments[1] as Map);
+      if (bodies.length == 1) {
+        throw const BackendException('Invalid profile', statusCode: 400);
+      }
+      if (bodies.length == 2) {
+        throw const BackendException('Unavailable', statusCode: 503);
+      }
+      return {
+        'data': {'uid': 'uid', 'accountType': 'locum'},
+      };
+    });
+    Future<void> enroll() => service.enroll(
+      email: 'test@example.com',
+      password: 'password',
+      accountType: 'locum',
+      profile: {'fullName': 'Test', 'phoneNumber': '0123456789'},
+    );
+    await expectLater(enroll(), throwsA(isA<BackendException>()));
+    await enroll();
+    expect(bodies.first['profile']['phoneNumber'], '0123456789');
+    expect(bodies[1]['profile'], {'fullName': 'Test'});
+    expect(bodies[2], bodies[1]);
+    expect(await service.signupPhone('uid'), '0123456789');
+    expect(await service.signupPhone('other'), isNull);
+  });
+
   test('enrollment recovery survives failed session validation', () async {
     final bodies = <Map>[];
     when(() => backend.postJson('/api/enrollment', any()))
@@ -295,7 +374,7 @@ void main() {
       profile: {'fullName': 'Test'},
     );
     await expectLater(enroll(), throwsA(isA<BackendException>()));
-    expect(saved.keys, contains('real_enrollment_recovery_v1'));
+    expect(saved.keys, contains(startsWith('real_enrollment_recovery_v1_')));
     expect(jsonEncode(saved), isNot(contains('password')));
     unavailable = false;
     await enroll();

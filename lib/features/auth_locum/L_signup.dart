@@ -43,6 +43,7 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
     FocusScope.of(context).unfocus();
     setState(() => _isSubmitting = true);
     _formKey.currentState!.save();
+    final profile = {'fullName': _fullName, 'phoneNumber': _phoneNumber};
     try {
       if (realBackendEnabled || widget.workflows != null) {
         final service = widget.workflows ?? realBackendWorkflows;
@@ -51,7 +52,7 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
           email: emailController.text,
           password: passwordController.text,
           accountType: 'locum',
-          profile: {'fullName': _fullName},
+          profile: profile,
         );
       } else if (demoEnrollmentEnabled) {
         final service = DemoEnrollment.instance;
@@ -62,7 +63,7 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
           email: emailController.text,
           password: passwordController.text,
           accountType: 'locum',
-          profile: {'fullName': _fullName},
+          profile: profile,
         );
       } else {
         await AuthService().signUp(

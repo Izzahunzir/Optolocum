@@ -153,7 +153,66 @@ void main() {
   );
   Future<XFile?> pickOwnerDocument() async => file('ssm.pdf');
 
-  testWidgets('Locum signup details and examples are hints only', (
+  testWidgets('First verification uses all three signup details', (tester) async {
+    when(() => profiles.load('locum')).thenAnswer((_) async => null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LVerificationForm(
+          profileService: profiles,
+          displayName: 'Sarah Ali',
+          signupEmail: 'sarah@example.com',
+          signupPhone: '0123456789',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fields = tester.widgetList<TextField>(find.byType(TextField));
+    expect(fields.take(4).map((field) => field.controller!.text), [
+      'Sarah Ali',
+      'sarah@example.com',
+      '',
+      '0123456789',
+    ]);
+  });
+
+  testWidgets('Birth calendar opens at saved year and saves the chosen day', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: LVerificationForm(profileService: profiles)),
+    );
+    await tester.pumpAndSettle();
+    final field = find.widgetWithIcon(TextField, Icons.calendar_month_outlined);
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(find.byType(YearPicker), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(YearPicker), matching: find.text('1998')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, '1998-01-15');
+  });
+
+  testWidgets('Saved gender can be changed using the dropdown', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: LVerificationForm(profileService: profiles)),
+    );
+    await tester.pumpAndSettle();
+    final dropdown = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(dropdown);
+    expect(find.text('Female'), findsOneWidget);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Male').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Male'), findsOneWidget);
+    expect(find.text('Female'), findsNothing);
+  });
+
+  testWidgets('Locum contact details are prefilled and editable', (
     tester,
   ) async {
     when(() => profiles.load('locum')).thenAnswer(
@@ -178,25 +237,26 @@ void main() {
     final inputs = tester
         .widgetList<TextField>(find.byType(TextField))
         .toList();
-    expect(inputs.map((input) => input.decoration!.hintText), [
+    expect(inputs.map((input) => input.controller!.text), [
       'Aina Idris',
       'aina.idris@example.com',
-      '990101-14-1234',
+      '',
       '011-222 3333',
-      'Female',
-      '1999-01-01',
-      'Bachelor’s Degree',
-      'Optometry',
+      '',
+      '',
+      '',
     ]);
-    for (final input in inputs) {
-      expect(input.controller!.text, isEmpty);
-      expect(input.decoration!.hintStyle!.color, const Color(0xFF747A7A));
+    const edits = {0: 'Aina Ali', 1: 'ali@example.com', 3: '0123456789'};
+    for (final edit in edits.entries) {
+      await tester.enterText(find.byType(TextField).at(edit.key), edit.value);
+      expect(inputs[edit.key].controller!.text, edit.value);
     }
     await tester.ensureVisible(find.text('Next'));
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Enter full name'), findsOneWidget);
-    expect(find.text('Enter a valid email'), findsOneWidget);
+    expect(find.text('Select a gender'), findsOneWidget);
+    expect(find.text('Enter full name'), findsNothing);
+    expect(find.text('Enter a valid email'), findsNothing);
     expect(find.text('Document Preview'), findsNothing);
   });
 

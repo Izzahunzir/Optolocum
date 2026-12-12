@@ -42,13 +42,14 @@ class _LVerificationFormState extends State<LVerificationForm> {
       widget.submissions ??
       realBackendWorkflows ??
       const DisabledVerificationSubmissions();
+  static const _genders = ['Male', 'Female'];
   final _hints = <String, String>{
     'Full Name': 'Nur Aina Binti Ahmad',
     'Email': 'aina@example.com',
     'NRIC': '990101-14-1234',
     'Phone Number': '012-345 6789',
-    'Gender': 'Female',
-    'Date of Birth': '1999-01-01',
+    'Gender': 'Select gender',
+    'Date of Birth': 'Select date of birth',
     'Highest Education': 'Bachelor’s Degree',
     'Course': 'Optometry',
   };
@@ -71,8 +72,8 @@ class _LVerificationFormState extends State<LVerificationForm> {
     super.initState();
     _uid = _service.currentUid;
     final cachedProfile = locumProfileData.value;
-    if (cachedProfile?.uid == _uid) {
-      _documents.addAll(cachedProfile!.documents);
+    if (cachedProfile != null && cachedProfile.uid == _uid) {
+      _documents.addAll(cachedProfile.documents);
     }
     _controllers = {
       for (final label in _hints.keys) label: TextEditingController(),
@@ -103,26 +104,30 @@ class _LVerificationFormState extends State<LVerificationForm> {
       final profile = await _service.load(uid);
       if (!mounted || _accountChanged || _service.currentUid != uid) return;
       final fields = profile?.fields ?? const <String, String>{};
+      var phone = widget.signupPhone;
+      if (phone.isEmpty && (fields['Phone Number'] ?? '').trim().isEmpty) {
+        phone = await realBackendWorkflows?.signupPhone(uid) ?? '';
+        if (!mounted || _accountChanged || _service.currentUid != uid) return;
+      }
       final signup = {
         'Full Name': widget.displayName == 'Locum' ? '' : widget.displayName,
         'Email': widget.signupEmail,
-        'Phone Number': widget.signupPhone,
+        'Phone Number': phone,
       };
-      for (final entry in signup.entries) {
-        final saved = fields[entry.key]?.trim() ?? '';
-        final hint = saved.isEmpty ? entry.value.trim() : saved;
-        if (hint.isNotEmpty) _hints[entry.key] = hint;
+      for (final entry in _controllers.entries) {
+        final saved = fields[entry.key] ?? '';
+        if (entry.key == 'Gender') {
+          entry.value.text = _genders.firstWhere(
+            (gender) => gender.toLowerCase() == saved.trim().toLowerCase(),
+            orElse: () => '',
+          );
+          continue;
+        }
+        entry.value.text = saved.trim().isEmpty
+            ? signup[entry.key]?.trim() ?? ''
+            : saved;
       }
       if (profile != null) {
-        // Preserve prior verification answers when editing a saved form.
-        final hasAnswers = fields.entries.any(
-          (field) => !signup.containsKey(field.key) && field.value.trim().isNotEmpty,
-        );
-        if (hasAnswers) {
-          for (final entry in _controllers.entries) {
-            entry.value.text = fields[entry.key] ?? '';
-          }
-        }
         // Evidence is intentionally session-only. Keep same-account previews
         // already in memory when a profile reload only returns Firestore fields.
         if (profile.documents.isNotEmpty) {
@@ -147,6 +152,28 @@ class _LVerificationFormState extends State<LVerificationForm> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _pickBirthDate() async {
+    final controller = _controllers['Date of Birth']!;
+    final saved = DateTime.tryParse(controller.text);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final first = DateTime(1900);
+    final hasDate = saved != null &&
+        !saved.isBefore(first) &&
+        !saved.isAfter(today);
+    final selected = await showDatePicker(
+      context: context,
+      helpText: 'Select date of birth',
+      firstDate: first,
+      lastDate: today,
+      initialDate: hasDate ? saved : DateTime(today.year - 25),
+      initialDatePickerMode: DatePickerMode.year,
+    );
+    if (!mounted || selected == null || _accountChanged || _service.currentUid != _uid) {
+      return;
+    }
+    controller.text = selected.toIso8601String().split('T').first;
   }
 
   Future<void> _pickDocuments() async {
@@ -286,21 +313,42 @@ class _LVerificationFormState extends State<LVerificationForm> {
           ),
         ),
         const SizedBox(height: 5),
-        TextFormField(
-          controller: _controllers[label],
-          decoration: _decoration().copyWith(
-            hintText: _hints[label],
-            hintStyle: const TextStyle(color: Color(0xFF747A7A)),
-            hintMaxLines: 3,
-          ),
-          keyboardType: keyboardType,
-          textInputAction: TextInputAction.next,
-          validator:
-              validator ??
-              (value) => (value ?? '').trim().isEmpty
-                  ? 'Enter ${label.toLowerCase()}'
+        if (label == 'Gender')
+          DropdownButtonFormField<String>(
+            initialValue: _controllers[label]!.text.isEmpty
+                ? null
+                : _controllers[label]!.text,
+            decoration: _decoration(),
+            hint: Text(_hints[label]!),
+            isExpanded: true,
+            items: [
+              for (final gender in _genders)
+                DropdownMenuItem(value: gender, child: Text(gender)),
+            ],
+            onChanged: (value) => _controllers[label]!.text = value ?? '',
+            validator: (value) => value == null ? 'Select a gender' : null,
+          )
+        else
+          TextFormField(
+            controller: _controllers[label],
+            readOnly: label == 'Date of Birth',
+            onTap: label == 'Date of Birth' ? _pickBirthDate : null,
+            decoration: _decoration().copyWith(
+              hintText: _hints[label],
+              suffixIcon: label == 'Date of Birth'
+                  ? const Icon(Icons.calendar_month_outlined, color: Color(0xFF237F7D))
                   : null,
-        ),
+              hintStyle: const TextStyle(color: Color(0xFF747A7A)),
+              hintMaxLines: 3,
+            ),
+            keyboardType: keyboardType,
+            textInputAction: TextInputAction.next,
+            validator:
+                validator ??
+                (value) => (value ?? '').trim().isEmpty
+                    ? 'Enter ${label.toLowerCase()}'
+                    : null,
+          ),
       ],
     ),
   );
@@ -412,14 +460,13 @@ class _LVerificationFormState extends State<LVerificationForm> {
                                   _field('Gender'),
                                   _field(
                                     'Date of Birth',
-                                    keyboardType: TextInputType.datetime,
                                     validator: (value) {
                                       final date = DateTime.tryParse(
                                         value ?? '',
                                       );
                                       return date == null ||
                                               date.isAfter(DateTime.now())
-                                          ? 'Enter a valid past date (YYYY-MM-DD)'
+                                          ? 'Select a valid date of birth'
                                           : null;
                                     },
                                   ),

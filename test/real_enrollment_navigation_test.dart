@@ -83,7 +83,9 @@ void main() {
               email: 'test@example.com',
               password: 'password123',
               accountType: type,
-              profile: any(named: 'profile'),
+              profile: type == 'locum'
+                  ? {'fullName': 'Test User', 'phoneNumber': '0123456789'}
+                  : any(named: 'profile'),
             ),
           ).called(failFirst ? 2 : 1);
         },

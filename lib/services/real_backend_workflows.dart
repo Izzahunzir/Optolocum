@@ -213,6 +213,16 @@ class RealBackendWorkflows implements VerificationSubmissionClient {
     await _validateAndRemember(user, accountType);
   }
 
+  Future<String?> signupPhone(String uid) async {
+    if (auth.currentUser?.uid != uid) return null;
+    try {
+      final phone = await storage.read(key: 'locum_signup_phone_$uid');
+      return auth.currentUser?.uid == uid ? phone : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> enroll({
     required String email,
     required String password,
@@ -226,34 +236,69 @@ class RealBackendWorkflows implements VerificationSubmissionClient {
       final fields = {
         for (final key in (profile.keys.toList()..sort())) key: profile[key],
       };
-      final fingerprint = sha256
+      final phone = profile['phoneNumber'];
+      final canUseLegacy = accountType == 'locum' &&
+          profile.length == 2 &&
+          profile.containsKey('fullName') &&
+          phone != null &&
+          RegExp(r'^\+?[0-9]{7,15}$').hasMatch(
+            phone.replaceAll(RegExp(r'[\s()-]'), ''),
+          );
+      final legacyProfile = {'fullName': profile['fullName']};
+      String fingerprintOf(Map<String, String?> fields) => sha256
           .convert(utf8.encode(jsonEncode([normalized, accountType, fields])))
           .toString();
-      final saved = await storage.read(key: _enrollmentKey);
-      Map<String, dynamic> attempt;
-      if (saved == null) {
-        attempt = {
-          'id': _randomId(16),
-          'secret': _randomId(32),
-          'fingerprint': fingerprint,
-        };
-        await storage.write(key: _enrollmentKey, value: jsonEncode(attempt));
+      final fingerprint = fingerprintOf(fields);
+      // Keep interrupted signups independent. Reuse a pre-upgrade request
+      // only when its original email, account type and profile match.
+      var recoveryKey = '${_enrollmentKey}_$fingerprint';
+      final saved = await storage.read(key: recoveryKey);
+      Map<String, dynamic>? pending;
+      if (saved != null) {
+        pending = Map<String, dynamic>.from(jsonDecode(saved) as Map);
       } else {
-        attempt = Map<String, dynamic>.from(jsonDecode(saved) as Map);
-        if (attempt['fingerprint'] != fingerprint) {
-          throw StateError(
-            'A signup is awaiting confirmation. Retry with the original details and password or contact support.',
-          );
+        final previous = await storage.read(key: _enrollmentKey);
+        if (previous != null) {
+          final old = Map<String, dynamic>.from(jsonDecode(previous) as Map);
+          final nameOnly = canUseLegacy &&
+              old['fingerprint'] == fingerprintOf(legacyProfile);
+          if (old['fingerprint'] == fingerprint || nameOnly) {
+            if (nameOnly) old['legacy'] = true;
+            pending = old;
+            recoveryKey = _enrollmentKey;
+          }
         }
       }
-      final result = await backend.postJson('/api/enrollment', {
-        'requestId': attempt['id'],
-        'recoverySecret': attempt['secret'],
-        'email': normalized,
-        'password': password,
-        'accountType': accountType,
-        'profile': profile,
-      });
+      final attempt = pending ?? {
+        'id': _randomId(16),
+        'secret': _randomId(32),
+        'fingerprint': fingerprint,
+      };
+      if (pending == null) {
+        await storage.write(key: recoveryKey, value: jsonEncode(attempt));
+      }
+      Future<Map<String, dynamic>> sendEnrollment() =>
+          backend.postJson('/api/enrollment', {
+            'requestId': attempt['id'],
+            'recoverySecret': attempt['secret'],
+            'email': normalized,
+            'password': password,
+            'accountType': accountType,
+            'profile': attempt['legacy'] == true ? legacyProfile : profile,
+          });
+      Map<String, dynamic> result;
+      try {
+        result = await sendEnrollment();
+      } on BackendException catch (error) {
+        // Older servers reject phoneNumber before creating an intent.
+        // Keep the exact payload for retries after an uncertain response.
+        if (error.statusCode != 400 || !canUseLegacy || attempt['legacy'] == true) {
+          rethrow;
+        }
+        attempt['legacy'] = true;
+        await storage.write(key: recoveryKey, value: jsonEncode(attempt));
+        result = await sendEnrollment();
+      }
       final data = result['data'];
       if (data is! Map ||
           data['uid'] is! String ||
@@ -277,7 +322,13 @@ class RealBackendWorkflows implements VerificationSubmissionClient {
         );
       }
       await _validateAndRemember(credential.user!, accountType);
-      await storage.delete(key: _enrollmentKey);
+      if (attempt['legacy'] == true && phone != null) {
+        await storage.write(
+          key: 'locum_signup_phone_${credential.user!.uid}',
+          value: phone,
+        );
+      }
+      await storage.delete(key: recoveryKey);
     } finally {
       _enrolling = false;
     }
