@@ -99,6 +99,7 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
         if (realBackendEnabled || widget.workflows != null) {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
+              settings: const RouteSettings(name: COVerifyPopup.routeName),
               builder: widget.destination ?? (_) => const COVerifyPopup(),
             ),
           );

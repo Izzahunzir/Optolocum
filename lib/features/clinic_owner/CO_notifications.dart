@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/messaging_services.dart';
 import '../../services/notification_service.dart';
+import '../../widgets/rejection_dialog.dart';
+import 'CO_verification_status.dart';
 import '../../services/application_service.dart';
 
 import 'CO_account_verification.dart';
@@ -72,9 +74,19 @@ class _CONotificationsState extends State<CONotifications> {
   late final String? _uid;
   late final Stream<List<ChatConversation>>? _stream;
 
+  bool _reminderRead = false;
+  bool get _rejected => coVerificationStatus.value == COVerificationStatus.rejected;
+
+  void _verificationChanged() {
+    setState(() {
+      if (!_rejected) _reminderRead = false;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    coVerificationStatus.addListener(_verificationChanged);
     _uid = FirebaseAuth.instance.currentUser?.uid;
     if (_uid != null) {
       _notificationStream = _notificationService.watchMyNotifications();
@@ -82,6 +94,12 @@ class _CONotificationsState extends State<CONotifications> {
     _stream = _uid == null
         ? null
         : MessagingService().watchMyConversations(isClinicOwner: true);
+  }
+
+  @override
+  void dispose() {
+    coVerificationStatus.removeListener(_verificationChanged);
+    super.dispose();
   }
 
   @override
@@ -142,6 +160,10 @@ class _CONotificationsState extends State<CONotifications> {
       return;
     }
     try {
+      if (item.items.first.localOnly) {
+        setState(() => _reminderRead = true);
+        return;
+      }
       for (final member in item.items) {
         if (FirebaseAuth.instance.currentUser?.uid != _uid) return;
         if (!member.isRead) {
@@ -172,7 +194,11 @@ class _CONotificationsState extends State<CONotifications> {
         : (notificationSnapshot.data ?? <AppNotification>[])
             .where((item) => item.recipientId == _uid)
             .toList();
-    final events = groupNotifications(rawEvents);
+    final events = inboxNotifications(
+      rawEvents,
+      rejectedUid: active && _rejected ? _uid : null,
+      reminderRead: _reminderRead,
+    );
     Widget empty(String text) => Center(
       child: Text(text, style: const TextStyle(color: Colors.grey)),
     );
@@ -207,8 +233,8 @@ class _CONotificationsState extends State<CONotifications> {
                         ],
                         Text(
                           text,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: name == null ? null : 2,
+                          overflow: name == null ? TextOverflow.visible : TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 15),
                         ),
                       ],
@@ -258,9 +284,9 @@ class _CONotificationsState extends State<CONotifications> {
           children: [
             !active
                 ? empty('Please sign in again')
-                : notificationSnapshot.hasError
+                : events.isEmpty && notificationSnapshot.hasError
                 ? empty('Unable to load notifications')
-                : !notificationSnapshot.hasData
+                : events.isEmpty && !notificationSnapshot.hasData
                 ? const Center(child: CircularProgressIndicator())
                 : events.isEmpty
                 ? empty('No notifications yet')
@@ -268,14 +294,23 @@ class _CONotificationsState extends State<CONotifications> {
                     itemCount: events.length,
                     itemBuilder: (context, index) {
                       final item = events[index];
-                      return row(item.text, !item.isRead, () {
+                      return row(item.text, !item.isRead, () async {
                         if (FirebaseAuth.instance.currentUser?.uid != _uid ||
                             item.recipientId != _uid) {
                           return;
                         }
                         final type = item.items.first.type;
                         _readNotification(item);
-                        if (type == 'account_approved') {
+                        if (type == 'account_rejected' && _rejected) {
+                          final resubmit = await showRejectionDialog(
+                            context,
+                            uid: item.recipientId,
+                            service: _notificationService,
+                            accent: const Color(0xFF3B4E92),
+                          );
+                          if (!resubmit || !context.mounted || !_rejected) return;
+                          COAccountVerification.openForm(context);
+                        } else if (type == 'account_approved') {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const COAccountVerification(),
@@ -357,7 +392,7 @@ class _CONotificationsState extends State<CONotifications> {
           onNotifications: () {},
           onHome: () => Navigator.pushAndRemoveUntil(
             context,
-            MaterialPageRoute<void>(builder: (_) => const COMainPage()),
+            COMainPage.route(),
             (route) => route.isFirst,
           ),
           onProfile: () => Navigator.push(

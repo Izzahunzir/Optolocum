@@ -160,7 +160,8 @@ service cloud.firestore {
   	&& (
     	  (resource.data.status == 'pending'
       	   && request.resource.data.status == 'hired'
-      	   && validHiringTransaction())
+           && verifiedType('practice_owner', 'practice_owner_profiles')
+           && validHiringTransaction())
     	 || (resource.data.status == 'pending'
       	   && request.resource.data.status == 'rejected')
     	 || (resource.data.status == 'hired'

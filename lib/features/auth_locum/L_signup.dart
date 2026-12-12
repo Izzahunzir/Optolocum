@@ -36,6 +36,7 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
   }
 
   String _fullName = '';
+  String _phoneNumber = '';
 
   Future<void> _submit() async {
     if (_isSubmitting || !_formKey.currentState!.validate()) return;
@@ -70,10 +71,15 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
         );
       }
       if (!mounted) return;
+      final signupEmail = emailController.text.trim();
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder:
-              widget.destination ?? (_) => LVerifyPopup(displayName: _fullName),
+              widget.destination ?? (_) => LVerifyPopup(
+                displayName: _fullName,
+                signupEmail: signupEmail,
+                signupPhone: _phoneNumber,
+              ),
         ),
       );
     } on BackendException catch (e) {
@@ -168,6 +174,8 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
           validator: validator,
           onSaved: label == 'Full Name'
               ? (value) => _fullName = (value ?? '').trim()
+              : label == 'Phone Number'
+              ? (value) => _phoneNumber = (value ?? '').trim()
               : null,
         ),
       ],

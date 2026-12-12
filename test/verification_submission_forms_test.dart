@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:optolocum/features/clinic_owner/CO_verification_form.dart';
+import 'package:optolocum/features/clinic_owner/CO_verification_status.dart';
 import 'package:optolocum/features/locum/L_profile_data.dart';
 import 'package:optolocum/features/locum/L_verification_form.dart';
 import 'package:optolocum/services/locum_profile_service.dart';
@@ -121,6 +122,10 @@ Future<void> _fillPractice(
 }
 
 void main() {
+  tearDown(() {
+    coVerificationStatus.value = COVerificationStatus.unverified;
+    locumVerificationStatus.value = LocumVerificationStatus.unverified;
+  });
   setUpAll(
     () => registerFallbackValue(
       LocumProfileData(fields: _personal, documents: const []),
@@ -147,6 +152,53 @@ void main() {
     path: name,
   );
   Future<XFile?> pickOwnerDocument() async => file('ssm.pdf');
+
+  testWidgets('Locum signup details and examples are hints only', (
+    tester,
+  ) async {
+    when(() => profiles.load('locum')).thenAnswer(
+      (_) async => LocumProfileData(
+        uid: 'locum',
+        fields: const {
+          'Full Name': 'Aina Idris',
+          'Email': 'aina.idris@example.com',
+        },
+        documents: const [],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LVerificationForm(
+          profileService: profiles,
+          signupPhone: '011-222 3333',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final inputs = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
+    expect(inputs.map((input) => input.decoration!.hintText), [
+      'Aina Idris',
+      'aina.idris@example.com',
+      '990101-14-1234',
+      '011-222 3333',
+      'Female',
+      '1999-01-01',
+      'Bachelor’s Degree',
+      'Optometry',
+    ]);
+    for (final input in inputs) {
+      expect(input.controller!.text, isEmpty);
+      expect(input.decoration!.hintStyle!.color, const Color(0xFF747A7A));
+    }
+    await tester.ensureVisible(find.text('Next'));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter full name'), findsOneWidget);
+    expect(find.text('Enter a valid email'), findsOneWidget);
+    expect(find.text('Document Preview'), findsNothing);
+  });
 
   testWidgets('Practice Owner account switch blocks stale form submission', (
     tester,
@@ -263,6 +315,7 @@ void main() {
       expect(client.received[0].id, client.received[1].id);
       client.pending!.complete();
       await tester.pumpAndSettle();
+      expect(locumVerificationStatus.value, LocumVerificationStatus.pending);
       verify(() => profiles.save(any())).called(1);
       expect(find.text('Open form'), findsOneWidget);
     },
@@ -327,6 +380,7 @@ void main() {
       );
       client.pending!.complete();
       await tester.pumpAndSettle();
+      expect(coVerificationStatus.value, COVerificationStatus.pending);
       expect(
         find.text(
           'Your details and SSM document have been submitted for review.',

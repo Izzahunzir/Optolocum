@@ -6,13 +6,60 @@ import 'package:optolocum/features/auth/CO_signin.dart';
 import 'package:optolocum/features/clinic_owner/CO_mainpage.dart';
 import 'package:optolocum/features/clinic_owner/CO_verify_popup.dart';
 import 'package:optolocum/features/clinic_owner/CO_verification_status.dart';
-import 'package:optolocum/services/auth_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:optolocum/features/clinic_owner/CO_verification_form.dart';
+import 'package:optolocum/services/real_backend_workflows.dart';
 
-class _AuthService extends Mock implements AuthService {}
+class _Workflows extends Mock implements RealBackendWorkflows {}
 
-class _UserCredential extends Mock implements UserCredential {}
+class _Auth extends Mock implements FirebaseAuth {}
+
+class _User extends Mock implements User {}
+
+class _Db extends Mock implements FirebaseFirestore {}
+
+// ignore: subtype_of_sealed_class
+class _Collection extends Mock
+    implements CollectionReference<Map<String, dynamic>> {}
+
+// ignore: subtype_of_sealed_class
+class _Ref extends Mock implements DocumentReference<Map<String, dynamic>> {}
+
+// ignore: subtype_of_sealed_class
+class _Snapshot extends Mock
+    implements DocumentSnapshot<Map<String, dynamic>> {}
+
+class _Metadata extends Mock implements SnapshotMetadata {}
 
 void main() {
+  late _Workflows workflows;
+  setUp(() {
+    final previous = realBackendWorkflows;
+    workflows = _Workflows();
+    realBackendWorkflows = workflows;
+    addTearDown(() => realBackendWorkflows = previous);
+    final auth = _Auth();
+    final user = _User();
+    final db = _Db();
+    final collection = _Collection();
+    final ref = _Ref();
+    final snapshot = _Snapshot();
+    final metadata = _Metadata();
+    when(() => workflows.auth).thenReturn(auth);
+    when(() => workflows.firestore).thenReturn(db);
+    when(() => auth.currentUser).thenReturn(user);
+    when(() => user.uid).thenReturn('owner');
+    when(() => db.collection('practice_owner_profiles')).thenReturn(collection);
+    when(() => collection.doc('owner')).thenReturn(ref);
+    when(() => ref.get(const GetOptions(source: Source.server)))
+        .thenAnswer((_) async => snapshot);
+    when(() => snapshot.exists).thenReturn(true);
+    when(() => snapshot.metadata).thenReturn(metadata);
+    when(() => metadata.hasPendingWrites).thenReturn(false);
+    when(() => snapshot.data())
+        .thenReturn({'verificationStatus': 'unverified'});
+  });
+
   testWidgets('Empty jobs appears after approval, not while pending', (
     tester,
   ) async {
@@ -28,6 +75,11 @@ void main() {
     coVerificationStatus.value = COVerificationStatus.pending;
     await tester.pump(const Duration(minutes: 5));
     expect(find.byIcon(Icons.description_rounded), findsNothing);
+    expect(
+      find.textContaining('Posting jobs and hiring require approval'),
+      findsOneWidget,
+    );
+    expect(find.text('Profile'), findsOneWidget);
     coVerificationStatus.value = COVerificationStatus.approved;
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.description_rounded), findsOneWidget);
@@ -89,7 +141,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hi, NATALIE TAN! 👋'), findsOneWidget);
     expect(find.text('You haven’t posted any locum jobs yet'), findsNothing);
-    await tester.tap(find.text('Complete Your Profile'));
+    await tester.tap(find.text('Verify Now'));
     await tester.pumpAndSettle();
     expect(profileRequested, isTrue);
     expect(find.byType(Dialog), findsNothing);
@@ -99,17 +151,17 @@ void main() {
   testWidgets(
     'Sign-in preview opens verification without granting verified access',
     (tester) async {
-      final authService = _AuthService();
       when(
-        () => authService.signIn(
+        () => workflows.signIn(
+          accountType: 'practice_owner',
           email: any(named: 'email'),
           password: any(named: 'password'),
         ),
-      ).thenAnswer((_) async => _UserCredential());
+      ).thenAnswer((_) async {});
       await tester.pumpWidget(
         MaterialApp(
           home: CompanyOwnerSigninPage(
-            authService: authService,
+            workflows: workflows,
             jobsStream: Stream.value([]),
           ),
         ),
@@ -122,11 +174,22 @@ void main() {
       await tester.ensureVisible(find.text('Login'));
       await tester.tap(find.text('Login'));
       await tester.pumpAndSettle();
-      expect(find.text('Complete Your Profile'), findsOneWidget);
-      await tester.tap(find.text('Complete Your Profile'));
+      expect(find.text('Verify Now'), findsOneWidget);
+      await tester.tap(find.text('Verify Now'));
       await tester.pumpAndSettle();
       expect(find.text('Account Verification'), findsOneWidget);
       expect(find.text('Company Information'), findsOneWidget);
+      addTearDown(
+        () => coVerificationStatus.value = COVerificationStatus.unverified,
+      );
+      coVerificationStatus.value = COVerificationStatus.pending;
+      tester
+          .widget<COVerificationForm>(find.byType(COVerificationForm))
+          .onSubmitted!();
+      await tester.pumpAndSettle();
+      expect(find.byType(COVerificationForm), findsNothing);
+      expect(find.byType(COMainPage), findsOneWidget);
+      expect(find.textContaining('pending review'), findsOneWidget);
       expect(find.byType(Dialog), findsNothing);
       expect(tester.takeException(), isNull);
     },

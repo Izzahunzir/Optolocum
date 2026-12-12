@@ -10,11 +10,15 @@ import 'L_verification_form.dart';
 class LVerifyPopup extends StatefulWidget {
   const LVerifyPopup({
     super.key,
+    this.signupEmail = '',
+    this.signupPhone = '',
     this.displayName = 'Locum',
     this.jobsStream,
     this.profileService,
   });
   final String displayName;
+  final String signupEmail;
+  final String signupPhone;
   final Stream<QuerySnapshot<Map<String, dynamic>>>? jobsStream;
   final LocumProfileService? profileService;
 
@@ -142,11 +146,13 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                           MaterialPageRoute<void>(
                             builder: (_) => LVerificationForm(
                               displayName: widget.displayName,
+                              signupEmail: widget.signupEmail,
+                              signupPhone: widget.signupPhone,
                               profileService: widget.profileService,
                               mandatory: true,
                               onSubmitted: () {
                                 Navigator.of(context).pop();
-                                setState(() { _prompted = false; _status = _loadStatus(); });
+                                setState(() { _status = Future.value('pending'); });
                               },
                             ),
                           ),
@@ -174,7 +180,7 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
       if (snapshot.hasError) {
         return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('Unable to confirm verification status. Check your connection.'),
-          TextButton(onPressed: () => setState(() => _status = _loadStatus()), child: const Text('Retry')),
+          TextButton(onPressed: () => setState(() { _status = _loadStatus(); }), child: const Text('Retry')),
         ])));
       }
       if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {

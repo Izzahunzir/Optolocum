@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../services/real_backend_workflows.dart';
 import 'CO_mainpage.dart';
 import 'CO_postingjob.dart';
 
@@ -12,6 +13,8 @@ import 'CO_verification_status.dart';
 
 /// Unverified homepage. Verification status must come from the account service.
 class COVerifyPopup extends StatefulWidget {
+  static const routeName = COMainPage.routeName;
+
   const COVerifyPopup({
     super.key,
     this.displayName = 'Clinic Owner',
@@ -29,15 +32,19 @@ class COVerifyPopup extends StatefulWidget {
 }
 
 class _COVerifyPopupState extends State<COVerifyPopup> {
+  FirebaseAuth get _auth => realBackendWorkflows?.auth ?? FirebaseAuth.instance;
+  FirebaseFirestore get _firestore =>
+      realBackendWorkflows?.firestore ?? FirebaseFirestore.instance;
+
   late Future<String?> _status;
   bool _prompted = false;
 
   Future<String?> _loadStatus() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     if (user == null) throw StateError('Please sign in again.');
-    final profile = await FirebaseFirestore.instance.collection('practice_owner_profiles')
+    final profile = await _firestore.collection('practice_owner_profiles')
         .doc(user.uid).get(const GetOptions(source: Source.server));
-    if (FirebaseAuth.instance.currentUser?.uid != user.uid || !profile.exists) {
+    if (_auth.currentUser?.uid != user.uid || !profile.exists) {
       throw StateError('Account could not be confirmed.');
     }
     return profile.data()?['verificationStatus'] as String?;
@@ -60,10 +67,10 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
     if (!mounted) return;
     String? uid;
     try {
-      final auth = FirebaseAuth.instance;
+      final auth = _auth;
       uid = auth.currentUser?.uid;
       if (uid == null) return;
-      final snapshot = await FirebaseFirestore.instance
+      final snapshot = await _firestore
           .collection('practice_owner_profiles')
           .doc(uid)
           .get(const GetOptions(source: Source.server));
@@ -101,7 +108,7 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
                     mandatory: true,
                     onSubmitted: () {
                       Navigator.of(context).pop();
-                      setState(() { _prompted = false; _status = _loadStatus(); });
+                      setState(() { _status = Future.value('pending'); });
                     },
                   ),
                 ),
@@ -112,7 +119,7 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
       );
     } catch (_) {
       if (!mounted || uid == null ||
-          FirebaseAuth.instance.currentUser?.uid != uid ||
+          _auth.currentUser?.uid != uid ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -133,7 +140,7 @@ class _COVerifyPopupState extends State<COVerifyPopup> {
       if (snapshot.hasError) {
         return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('Unable to confirm verification status. Check your connection.'),
-          TextButton(onPressed: () => setState(() => _status = _loadStatus()), child: const Text('Retry')),
+          TextButton(onPressed: () => setState(() { _status = _loadStatus(); }), child: const Text('Retry')),
         ])));
       }
       if (!const ['pending', 'approved', 'rejected'].contains(snapshot.data)) {

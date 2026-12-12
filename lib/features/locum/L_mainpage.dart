@@ -97,6 +97,7 @@ class _LMainPageState extends State<LMainPage> {
           ? const LJobStatus()
           : _tab == 2
           ? LNotifications(
+              onOpenHome: () => setState(() => _tab = 0),
               onOpenJobStatus: () => setState(() {
                 _tab = 1;
                 _showContactUs = false;
@@ -119,6 +120,7 @@ class _LMainPageState extends State<LMainPage> {
                 : LProfile(
                     profileService: widget.profileService,
                     pickDocument: widget.pickVerificationDocument,
+                    onVerifiedSubmission: () => setState(() => _tab = 0),
                     onLogout: _logout,
                     onContactUs: () => setState(() => _showContactUs = true),
                     onSavedJobs: () => setState(() => _showSavedJobs = true),

@@ -11,12 +11,14 @@ class AppNotification {
     required this.jobId,
     required this.text,
     required this.isRead,
+    this.localOnly = false,
     this.createdAt,
     this.readAt,
   });
 
   final String id, recipientId, senderId, type, applicationId, jobId, text;
   final bool isRead;
+  final bool localOnly;
   final Timestamp? createdAt, readAt;
 
   factory AppNotification.fromFirestore(
@@ -49,6 +51,9 @@ class NotificationGroup {
   bool get isRead => items.every((item) => item.isRead);
   Timestamp? get createdAt => items.last.createdAt;
   String get text {
+    if (items.first.type == 'account_rejected') {
+      return 'Your account was not approved. Tap to read the admin’s comment and resubmit your verification form.';
+    }
     if (items.first.type == 'account_approved') {
       // Older approvals may have been stored before the confetti was added.
       return 'Your account has been approved 🎉🎉';
@@ -104,6 +109,38 @@ List<NotificationGroup> groupNotifications(List<AppNotification> events) {
   });
 }
 
+/// Show one actionable rejection while the signed-in profile is rejected.
+/// A stored decision takes precedence over the local status reminder.
+List<NotificationGroup> inboxNotifications(
+  List<AppNotification> events, {
+  required String? rejectedUid,
+  required bool reminderRead,
+}) {
+  final groups = groupNotifications(events);
+  NotificationGroup? rejection;
+  groups.removeWhere((group) {
+    if (group.items.first.type != 'account_rejected') return false;
+    if (group.recipientId == rejectedUid) rejection ??= group;
+    return true;
+  });
+  if (rejectedUid != null) {
+    groups.insert(0, rejection ?? NotificationGroup([
+      AppNotification(
+        id: 'verification-reminder',
+        recipientId: rejectedUid,
+        senderId: 'system',
+        type: 'account_rejected',
+        applicationId: '',
+        jobId: '',
+        text: '',
+        isRead: reminderRead,
+        localOnly: true,
+      ),
+    ]));
+  }
+  return groups;
+}
+
 class NotificationService {
   NotificationService({FirebaseFirestore? firestore, FirebaseAuth? auth})
     : _firestore = firestore ?? FirebaseFirestore.instance,
@@ -121,6 +158,25 @@ class NotificationService {
       throw StateError('Please sign in to access notifications.');
     }
     return uid;
+  }
+
+  Future<String?> latestRejectionReason(String uid) async {
+    if (_requireUid() != uid) throw StateError('Account changed.');
+    // Check the latest decision, so an older rejection is never shown
+    // in place of a more recent approval.
+    final reviews = await _firestore
+        .collection('verification_reviews')
+        .doc(uid)
+        .collection('revisions')
+        .orderBy('reviewedAt', descending: true)
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
+    if (_requireUid() != uid) throw StateError('Account changed.');
+    if (reviews.docs.isEmpty) return null;
+    final review = reviews.docs.first.data();
+    if (review['uid'] != uid || review['decision'] != 'rejected') return null;
+    final reason = review['rejectionReason'];
+    return reason is String && reason.trim().isNotEmpty ? reason.trim() : null;
   }
 
   void addApplicationNotification({

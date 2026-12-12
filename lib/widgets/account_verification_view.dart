@@ -9,6 +9,8 @@ class AccountVerificationView extends StatelessWidget {
     required this.message,
     required this.icon,
     this.statusColor,
+    this.pending = false,
+    this.rejected = false,
     this.approved = false,
     this.details,
     this.onCompleteProfile,
@@ -20,12 +22,15 @@ class AccountVerificationView extends StatelessWidget {
   final String message;
   final IconData icon;
   final Color? statusColor;
+  final bool pending;
+  final bool rejected;
   final bool approved;
   final Widget? details;
   final VoidCallback? onCompleteProfile;
 
   @override
   Widget build(BuildContext context) {
+    final centered = pending || rejected;
     final badgeColor = statusColor ?? accent;
 
     return Scaffold(
@@ -38,90 +43,100 @@ class AccountVerificationView extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.09),
-                        shape: BoxShape.circle,
-                      ),
-                      child: CircleAvatar(
-                        radius: 36,
-                        backgroundColor: badgeColor.withValues(alpha: 0.13),
-                        foregroundColor: badgeColor,
-                        child: Icon(icon, size: 44),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall
-                        ?.copyWith(color: accent, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFF49565A)),
-                  ),
-                  if (details case final details?) ...[
-                    const SizedBox(height: 24),
-                    details,
-                  ],
-                  if (approved) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(Icons.support_agent, color: accent),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Need to update your details?',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: accent,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'If you wish to update your profile details, please contact our hotline.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF49565A)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (onCompleteProfile != null) ...[
-                    const SizedBox(height: 24),
+        child: Align(
+          alignment: centered ? Alignment.center : Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, centered ? 24 : 28, 20, 24),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Center(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: accent,
-                          foregroundColor: Colors.white,
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: badgeColor.withValues(alpha: 0.09),
+                          shape: BoxShape.circle,
                         ),
-                        onPressed: onCompleteProfile,
-                        child: const Text('Complete Your Profile'),
+                        child: CircleAvatar(
+                          radius: 36,
+                          backgroundColor: badgeColor.withValues(alpha: 0.13),
+                          foregroundColor: badgeColor,
+                          child: Icon(icon, size: 44),
+                        ),
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFF49565A)),
+                    ),
+                    if (details case final details?) ...[
+                      const SizedBox(height: 24),
+                      details,
+                    ],
+                    if (approved) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(Icons.support_agent, color: accent),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Need to update your details?',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'If you wish to update your profile details, please contact our hotline.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Color(0xFF49565A)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (onCompleteProfile != null) ...[
+                      const SizedBox(height: 24),
+                      Center(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: accent,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: onCompleteProfile,
+                          child: Text(
+                            rejected
+                                ? 'Resubmit Verification'
+                                : 'Complete Your Profile',
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

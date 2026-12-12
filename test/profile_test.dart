@@ -46,7 +46,7 @@ void main() {
       expect(find.text('Complete Your Profile'), findsNothing);
       coVerificationStatus.value = COVerificationStatus.rejected;
       await tester.pumpAndSettle();
-      expect(find.text('Complete Your Profile'), findsOneWidget);
+      expect(find.text('Resubmit Verification'), findsOneWidget);
       coVerificationStatus.value = COVerificationStatus.approved;
       await tester.pumpAndSettle();
       await tester.pageBack();

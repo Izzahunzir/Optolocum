@@ -19,6 +19,13 @@ import 'package:optolocum/features/locum/L_account_verification.dart';
 import 'package:optolocum/features/locum/L_notifications.dart';
 import 'package:optolocum/features/locum/L_jobDetails.dart';
 
+import 'package:optolocum/features/clinic_owner/CO_verification_status.dart';
+import 'package:optolocum/features/clinic_owner/CO_verification_form.dart';
+import 'package:optolocum/features/locum/L_profile_data.dart';
+import 'package:optolocum/features/locum/L_verification_form.dart';
+
+const _reason =
+    'The registration certificate has expired. Please upload a current copy.';
 const _uid = 'recipient';
 const _text = 'Your account has been approved 🎉🎉';
 const _notificationPath = 'notifications/account_approved_revision';
@@ -57,6 +64,8 @@ class _Firestore extends FirebaseFirestorePlatform {
   final notifications = StreamController<QuerySnapshotPlatform>.broadcast();
   final jobs = StreamController<QuerySnapshotPlatform>.broadcast();
   List<DocumentSnapshotPlatform> postedJobs = [];
+  bool offline = false;
+  String reason = _reason;
   Map<String, dynamic>? approval;
 
   void emitJob({String status = 'available', String name = 'Vision Optics'}) {
@@ -133,6 +142,12 @@ class _Firestore extends FirebaseFirestorePlatform {
 
 class _Document extends DocumentReferencePlatform {
   _Document(super.firestore, super.path);
+
+  @override
+  Future<DocumentSnapshotPlatform> get([GetOptions? options]) async =>
+      DocumentSnapshotPlatform(firestore, path, {
+        'verificationStatus': 'rejected',
+      }, _documentMetadata);
 }
 
 class _Collection extends CollectionReferencePlatform {
@@ -141,7 +156,43 @@ class _Collection extends CollectionReferencePlatform {
   final _Firestore db;
 
   @override
-  Map<String, dynamic> get parameters => {'where': <List<dynamic>>[]};
+  Map<String, dynamic> get parameters => {
+    'where': <List<dynamic>>[],
+    'orderBy': <List<dynamic>>[],
+  };
+
+  @override
+  QueryPlatform orderBy(Iterable<List<dynamic>> orders) {
+    expect(path, 'verification_reviews/$_uid/revisions');
+    expect(orders.first.last, true);
+    return this;
+  }
+
+  @override
+  QueryPlatform limit(int limit) {
+    expect(limit, 1);
+    return this;
+  }
+
+  @override
+  Future<QuerySnapshotPlatform> get([
+    GetOptions options = const GetOptions(),
+  ]) async {
+    expect(path, 'verification_reviews/$_uid/revisions');
+    if (db.offline) throw StateError('Offline');
+    return QuerySnapshotPlatform(
+      [
+        DocumentSnapshotPlatform(db, '$path/latest', {
+          'uid': _uid,
+          'decision': 'rejected',
+          'rejectionReason': db.reason,
+          'reviewedAt': Timestamp(105, 0),
+        }, _documentMetadata),
+      ],
+      [],
+      _metadata,
+    );
+  }
 
   @override
   QueryPlatform where(List<List<dynamic>> conditions) {
@@ -237,6 +288,8 @@ void main() {
   });
 
   setUp(() {
+    db.reason = _reason;
+    db.offline = false;
     db.approval = null;
     db.postedJobs = [];
     FlutterSecureStorage.setMockInitialValues({});
@@ -298,6 +351,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No notifications yet'), findsOneWidget);
   });
+
+  testWidgets('Narrow inbox wraps rejection and retries a long review', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(
+      () => coVerificationStatus.value = COVerificationStatus.unverified,
+    );
+    coVerificationStatus.value = COVerificationStatus.rejected;
+    db.offline = true;
+    db.reason = List.filled(12, _reason).join(' ');
+    await tester.pumpWidget(const MaterialApp(home: CONotifications()));
+    await tester.pumpAndSettle();
+    final notice = find.textContaining('Your account was not approved');
+    expect(tester.getSize(notice).height, greaterThan(50));
+    await tester.tap(notice);
+    await tester.pumpAndSettle();
+    db.offline = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text(db.reason), findsOneWidget);
+    expect(tester.getSize(find.text(db.reason)).height, greaterThan(568));
+    await tester.tap(find.text('Resubmit Verification'));
+    await tester.pumpAndSettle();
+    expect(find.byType(COVerificationForm), findsOneWidget);
+  });
+
+  for (final (inbox, form) in const [
+    (CONotifications(), COVerificationForm),
+    (LNotifications(), LVerificationForm),
+  ]) {
+    testWidgets('${inbox.runtimeType} shows one rejection and opens the form', (
+      tester,
+    ) async {
+      addTearDown(() {
+        coVerificationStatus.value = COVerificationStatus.unverified;
+        locumVerificationStatus.value = LocumVerificationStatus.unverified;
+      });
+      await tester.pumpWidget(MaterialApp(home: inbox));
+      await tester.pumpAndSettle();
+      final notice = find.textContaining('Your account was not approved');
+      expect(notice, findsNothing);
+      coVerificationStatus.value = COVerificationStatus.rejected;
+      locumVerificationStatus.value = LocumVerificationStatus.rejected;
+      await tester.pumpAndSettle();
+      expect(notice, findsOneWidget);
+      expect(find.text('Notifications (1)'), findsOneWidget);
+      final label = tester.widget<Text>(notice);
+      expect(label.maxLines, isNull);
+      expect(label.overflow, TextOverflow.visible);
+      await tester.tap(notice);
+      await tester.pumpAndSettle();
+      expect(find.byType(form), findsNothing);
+      expect(find.text(_reason), findsOneWidget);
+      await tester.tap(find.text('Resubmit Verification'));
+      await tester.pumpAndSettle();
+      expect(find.byType(form), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications (0)'), findsOneWidget);
+      db.emitApproval(text: 'Decision');
+      db.approval!['type'] = 'account_rejected';
+      db.emitNotifications();
+      await tester.pumpAndSettle();
+      expect(notice, findsOneWidget);
+      await tester.tap(notice);
+      await tester.pumpAndSettle();
+      expect(find.text(_reason), findsOneWidget);
+      await tester.tap(find.text('Resubmit Verification'));
+      await tester.pumpAndSettle();
+      expect(find.byType(form), findsOneWidget);
+      expect(db.approval!['isRead'], isTrue);
+      await tester.pageBack();
+      coVerificationStatus.value = COVerificationStatus.pending;
+      locumVerificationStatus.value = LocumVerificationStatus.pending;
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+    });
+  }
 
   for (final (inbox, page) in const [
     (CONotifications(), COAccountVerification),

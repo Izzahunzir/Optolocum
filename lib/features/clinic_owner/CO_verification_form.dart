@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:file_selector/file_selector.dart';
 
+import 'CO_verification_status.dart';
 import '../../services/verification_submission.dart';
 import '../../services/real_backend_workflows.dart';
 import '../../services/real_backend_client.dart';
@@ -68,7 +69,7 @@ class _COVerificationFormState extends State<COVerificationForm> {
 
   String? _currentUid() => widget.currentUid != null
       ? widget.currentUid!()
-      : FirebaseAuth.instance.currentUser?.uid;
+      : (realBackendWorkflows?.auth ?? FirebaseAuth.instance).currentUser?.uid;
 
   @override
   void initState() {
@@ -261,6 +262,9 @@ class _COVerificationFormState extends State<COVerificationForm> {
         throw StateError('Your account changed. Please reopen the form.');
       }
       setState(() => _submitted = true);
+      if (coVerificationStatus.value != COVerificationStatus.approved) {
+        coVerificationStatus.value = COVerificationStatus.pending;
+      }
       if (widget.onSubmitted != null) {
         widget.onSubmitted!();
         return;

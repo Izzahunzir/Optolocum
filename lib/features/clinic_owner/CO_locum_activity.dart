@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/application_service.dart';
 import '../../services/messaging_services.dart';
 import '../../services/notification_service.dart';
+import 'CO_verification_status.dart';
 import 'CO_messages.dart';
 import 'CO_notifications.dart';
 
@@ -233,7 +234,7 @@ class COLocumActivity extends StatelessWidget {
         locumSelected: true,
         onLocum: () {},
         onHome: () => Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(builder: (_) => const COMainPage()),
+          COMainPage.route(),
           (route) => route.isFirst,
         ),
         onProfile: () => Navigator.push(
@@ -432,6 +433,12 @@ class _ApplicationCard extends StatelessWidget {
         .doc(application.id);
 
     await firestore.runTransaction((transaction) async {
+      final profile = await transaction.get(
+        firestore.collection('practice_owner_profiles').doc(user.uid),
+      );
+      if (profile.data()?['verificationStatus'] != 'approved') {
+        throw StateError('Account approval is required before hiring.');
+      }
       final jobSnapshot = await transaction.get(jobRef);
       final applicationSnapshot = await transaction.get(applicationRef);
 
@@ -507,6 +514,14 @@ class _ApplicationCard extends StatelessWidget {
     if (application.clinicOwnerId != user.uid) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Unauthorized action.')));
+      return;
+    }
+
+    if (newStatus == 'hired' &&
+        coVerificationStatus.value != COVerificationStatus.approved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Account approval is required before hiring.')),
+      );
       return;
     }
 

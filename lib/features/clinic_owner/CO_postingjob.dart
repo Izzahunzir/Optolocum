@@ -360,7 +360,7 @@ class _COPostingJobState extends State<COPostingJob> {
       onPosting: () => _create(context),
       onHome: () => Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute<void>(builder: (_) => const COMainPage()),
+        COMainPage.route(),
         (route) => route.isFirst,
       ),
       onProfile: () => Navigator.push(

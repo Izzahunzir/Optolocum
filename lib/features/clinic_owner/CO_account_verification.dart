@@ -7,11 +7,25 @@ import '../../widgets/account_verification_view.dart';
 
 import 'CO_verification_status.dart';
 import 'CO_verification_form.dart';
+import 'CO_verify_popup.dart';
 
 class COAccountVerification extends StatelessWidget {
   const COAccountVerification({super.key, this.auth});
 
   final FirebaseAuth? auth;
+
+  static void openForm(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (formContext) => COVerificationForm(
+          onSubmitted: () => Navigator.of(formContext).popUntil(
+            (route) =>
+                route.isFirst || route.settings.name == COVerifyPopup.routeName,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(
@@ -44,7 +58,7 @@ class COAccountVerification extends StatelessWidget {
         ),
         COVerificationStatus.rejected => (
           'Verification Needs Attention',
-          'Update your details and submit them for review again.',
+          'Your account was not approved. Please review your details and documents, then resubmit the verification form.',
           Icons.error_outline,
           const Color(0xFFB3261E),
         ),
@@ -57,17 +71,13 @@ class COAccountVerification extends StatelessWidget {
         message: message,
         icon: icon,
         statusColor: statusColor,
+        pending: status == COVerificationStatus.pending,
+        rejected: status == COVerificationStatus.rejected,
         approved: approved,
         details: approved && realBackendEnabled
             ? _ApprovedPracticeDetails(auth: auth ?? FirebaseAuth.instance)
             : null,
-        onCompleteProfile: canSubmit
-            ? () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const COVerificationForm(),
-                ),
-              )
-            : null,
+        onCompleteProfile: canSubmit ? () => openForm(context) : null,
       );
     },
   );

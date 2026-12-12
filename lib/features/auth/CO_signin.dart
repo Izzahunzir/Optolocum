@@ -68,6 +68,7 @@ class _CompanyOwnerSigninPageState extends State<CompanyOwnerSigninPage> {
       if (!mounted) return;
       Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: const RouteSettings(name: COVerifyPopup.routeName),
           builder:
               widget.destination ??
               (_) => COVerifyPopup(jobsStream: widget.jobsStream),

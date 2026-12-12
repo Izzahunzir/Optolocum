@@ -16,12 +16,14 @@ class LProfile extends StatefulWidget {
     required this.onLogout,
     required this.onContactUs,
     required this.onSavedJobs,
+    this.onVerifiedSubmission,
     this.name = 'Locum',
     this.shiftHours = 0,
     this.profileService,
     this.pickDocument,
   });
 
+  final VoidCallback? onVerifiedSubmission;
   final VoidCallback onLogout;
   final VoidCallback onContactUs;
   final VoidCallback onSavedJobs;
@@ -77,14 +79,19 @@ class _LProfileState extends State<LProfile> {
 
   void _showVerification() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      MaterialPageRoute<bool>(
         builder: (_) => LAccountVerification(
           profileService: widget.profileService,
           pickDocument: widget.pickDocument,
         ),
       ),
-    ).then((_) {
-      if (mounted) _load();
+    ).then((submitted) {
+      if (!mounted) return;
+      if (submitted == true && widget.onVerifiedSubmission != null) {
+        widget.onVerifiedSubmission!();
+      } else {
+        _load();
+      }
     });
   }
 

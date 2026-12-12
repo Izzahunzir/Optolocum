@@ -48,7 +48,7 @@ class LAccountVerification extends StatelessWidget {
         ),
         LocumVerificationStatus.rejected => (
           'Verification Needs Attention',
-          'Update your details and submit them for review again.',
+          'Your account was not approved. Please review your details and documents, then resubmit the verification form.',
           Icons.error_outline,
           const Color(0xFFB3261E),
         ),
@@ -61,6 +61,8 @@ class LAccountVerification extends StatelessWidget {
         message: message,
         icon: icon,
         statusColor: statusColor,
+        pending: status == LocumVerificationStatus.pending,
+        rejected: status == LocumVerificationStatus.rejected,
         approved: approved,
         details: approved && realBackendEnabled
             ? _ApprovedLocumDetails(service: profileService)
@@ -71,7 +73,11 @@ class LAccountVerification extends StatelessWidget {
                   builder: (formContext) => LVerificationForm(
                     profileService: profileService,
                     pickDocument: pickDocument,
-                    onSubmitted: () => Navigator.of(formContext).pop(),
+                    onSubmitted: () {
+                      final navigator = Navigator.of(formContext);
+                      navigator.pop();
+                      if (navigator.canPop()) navigator.pop(true);
+                    },
                   ),
                 ),
               )

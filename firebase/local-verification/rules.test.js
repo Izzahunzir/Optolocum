@@ -189,6 +189,9 @@ test('missing, malformed, in-progress and stale access fail closed across reads 
   }
   await env.withSecurityRulesDisabled(c => setDoc(ref(c.firestore(), target), { state: 'active', validAfter: 200, operation: null }));
   await assertFails(getDoc(ref(owner, 'job_postings/job')));
+  await env.withSecurityRulesDisabled(async c => {
+    await updateDoc(ref(c.firestore(), 'practice_owner_profiles/owner'), { verificationStatus: 'approved' });
+  });
   const fresh = db('owner', { auth_time: 201 });
   await assertSucceeds(getDoc(ref(fresh, 'job_postings/job')));
   await assertSucceeds(updateDoc(ref(fresh, 'applications/job_locum'), { status: 'hired' }));
@@ -204,6 +207,9 @@ test('job permissions require approved status, correct trusted type and active s
       await updateDoc(ref(c.firestore(), 'locum_profiles/locum'), { verificationStatus: status });
       await updateDoc(ref(c.firestore(), 'practice_owner_profiles/owner'), { verificationStatus: status });
     });
+    await assertSucceeds(getDoc(ref(locum, 'job_postings/job')));
+    await assertSucceeds(getDoc(ref(owner, 'job_postings/job')));
+    await assertFails(updateDoc(ref(owner, 'applications/job_locum'), { status: 'hired' }));
     await assertFails(setDoc(ref(owner, 'job_postings/new'), job));
     await assertFails(setDoc(ref(locum, 'applications/job_locum'), { ...application, appliedAt: serverTimestamp() }));
   }

@@ -63,6 +63,7 @@ service cloud.firestore {
         && (resource.data.locumId == request.auth.uid || resource.data.clinicOwnerId == request.auth.uid);
       allow update: if activeSession()
         && resource.data.clinicOwnerId == request.auth.uid
+        && (request.resource.data.status != 'hired' || verifiedType('practice_owner', 'practice_owner_profiles'))
         && ((resource.data.status == 'pending' && request.resource.data.status in ['hired', 'rejected'])
           || (resource.data.status == 'hired' && request.resource.data.status == 'completed'))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])

@@ -14,6 +14,8 @@ import 'L_profile_data.dart';
 class LVerificationForm extends StatefulWidget {
   const LVerificationForm({
     super.key,
+    this.signupEmail = '',
+    this.signupPhone = '',
     this.displayName = '',
     this.submissions,
     this.profileService,
@@ -22,6 +24,8 @@ class LVerificationForm extends StatefulWidget {
     this.mandatory = false,
   });
   final String displayName;
+  final String signupEmail;
+  final String signupPhone;
 
   final VerificationSubmissionClient? submissions;
   final LocumProfileService? profileService;
@@ -38,6 +42,16 @@ class _LVerificationFormState extends State<LVerificationForm> {
       widget.submissions ??
       realBackendWorkflows ??
       const DisabledVerificationSubmissions();
+  final _hints = <String, String>{
+    'Full Name': 'Nur Aina Binti Ahmad',
+    'Email': 'aina@example.com',
+    'NRIC': '990101-14-1234',
+    'Phone Number': '012-345 6789',
+    'Gender': 'Female',
+    'Date of Birth': '1999-01-01',
+    'Highest Education': 'Bachelor’s Degree',
+    'Course': 'Optometry',
+  };
   final _formKey = GlobalKey<FormState>();
   final _documents = <XFile>[];
   bool _uploadStep = false;
@@ -61,19 +75,7 @@ class _LVerificationFormState extends State<LVerificationForm> {
       _documents.addAll(cachedProfile!.documents);
     }
     _controllers = {
-      for (final label in [
-        'Full Name',
-        'Email',
-        'NRIC',
-        'Phone Number',
-        'Gender',
-        'Date of Birth',
-        'Highest Education',
-        'Course',
-      ])
-        label: TextEditingController(
-          text: (label == 'Full Name' ? widget.displayName : ''),
-        ),
+      for (final label in _hints.keys) label: TextEditingController(),
     };
     _authSubscription = _service.authStateChanges.listen((user) {
       if (user?.uid != _uid && mounted) {
@@ -100,9 +102,26 @@ class _LVerificationFormState extends State<LVerificationForm> {
       if (uid == null) throw StateError('Please sign in first.');
       final profile = await _service.load(uid);
       if (!mounted || _accountChanged || _service.currentUid != uid) return;
+      final fields = profile?.fields ?? const <String, String>{};
+      final signup = {
+        'Full Name': widget.displayName == 'Locum' ? '' : widget.displayName,
+        'Email': widget.signupEmail,
+        'Phone Number': widget.signupPhone,
+      };
+      for (final entry in signup.entries) {
+        final saved = fields[entry.key]?.trim() ?? '';
+        final hint = saved.isEmpty ? entry.value.trim() : saved;
+        if (hint.isNotEmpty) _hints[entry.key] = hint;
+      }
       if (profile != null) {
-        for (final entry in _controllers.entries) {
-          entry.value.text = profile.fields[entry.key] ?? '';
+        // Preserve prior verification answers when editing a saved form.
+        final hasAnswers = fields.entries.any(
+          (field) => !signup.containsKey(field.key) && field.value.trim().isNotEmpty,
+        );
+        if (hasAnswers) {
+          for (final entry in _controllers.entries) {
+            entry.value.text = fields[entry.key] ?? '';
+          }
         }
         // Evidence is intentionally session-only. Keep same-account previews
         // already in memory when a profile reload only returns Firestore fields.
@@ -201,6 +220,9 @@ class _LVerificationFormState extends State<LVerificationForm> {
         saveProfile: () => _service.save(profile),
       );
       if (!mounted || _accountChanged || _service.currentUid != uid) return;
+      if (locumVerificationStatus.value != LocumVerificationStatus.approved) {
+        locumVerificationStatus.value = LocumVerificationStatus.pending;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -266,7 +288,11 @@ class _LVerificationFormState extends State<LVerificationForm> {
         const SizedBox(height: 5),
         TextFormField(
           controller: _controllers[label],
-          decoration: _decoration(),
+          decoration: _decoration().copyWith(
+            hintText: _hints[label],
+            hintStyle: const TextStyle(color: Color(0xFF747A7A)),
+            hintMaxLines: 3,
+          ),
           keyboardType: keyboardType,
           textInputAction: TextInputAction.next,
           validator:

@@ -9,8 +9,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../services/job_service.dart';
 import '../../services/messaging_services.dart';
 import '../../services/notification_service.dart';
+import '../../widgets/rejection_dialog.dart';
+import 'L_profile_data.dart';
 
 import 'L_account_verification.dart';
+import 'L_verification_form.dart';
 import 'L_jobDetails.dart';
 
 class LocumNotification {
@@ -55,9 +58,11 @@ class LNotifications extends StatefulWidget {
     this.onSendMessage,
     this.initialConversation,
     this.onOpenJobStatus,
+    this.onOpenHome,
   });
   final LocumConversation? initialConversation;
   final VoidCallback? onOpenJobStatus;
+  final VoidCallback? onOpenHome;
   final List<LocumNotification> notifications;
   final List<LocumConversation> conversations;
   final ValueChanged<LocumNotification>? onNotificationTap;
@@ -95,9 +100,19 @@ class _LNotificationsState extends State<LNotifications> {
   bool get _sameAccount =>
       _uid != null && FirebaseAuth.instance.currentUser?.uid == _uid;
 
+  bool _reminderRead = false;
+  bool get _rejected => locumVerificationStatus.value == LocumVerificationStatus.rejected;
+
+  void _verificationChanged() {
+    setState(() {
+      if (!_rejected) _reminderRead = false;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    locumVerificationStatus.addListener(_verificationChanged);
     final user = FirebaseAuth.instance.currentUser;
     _uid = user?.uid;
     if (_uid != null) {
@@ -178,6 +193,7 @@ class _LNotificationsState extends State<LNotifications> {
   @override
   void dispose() {
     unawaited(_jobSubscription?.cancel());
+    locumVerificationStatus.removeListener(_verificationChanged);
     _input.dispose();
     super.dispose();
   }
@@ -318,6 +334,10 @@ class _LNotificationsState extends State<LNotifications> {
       return;
     }
     try {
+      if (item.items.first.localOnly) {
+        setState(() => _reminderRead = true);
+        return;
+      }
       for (final member in item.items) {
         if (FirebaseAuth.instance.currentUser?.uid != _uid) return;
         if (!member.isRead) {
@@ -366,8 +386,8 @@ class _LNotificationsState extends State<LNotifications> {
                       ],
                       Text(
                         text,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: name == null ? null : 2,
+                        overflow: name == null ? TextOverflow.visible : TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 14),
                       ),
                     ],
@@ -596,10 +616,11 @@ class _LNotificationsState extends State<LNotifications> {
                 : (notificationSnapshot.data ?? <AppNotification>[])
                       .where((item) => item.recipientId == _uid)
                       .toList();
-            final events = groupNotifications([
-              ...rawEvents,
-              ..._jobNotifications,
-            ]);
+            final events = inboxNotifications(
+              [...rawEvents, ..._jobNotifications],
+              rejectedUid: _sameAccount && _rejected ? _uid : null,
+              reminderRead: _reminderRead,
+            );
             return DefaultTabController(
               length: 2,
               child: Column(
@@ -657,7 +678,7 @@ class _LNotificationsState extends State<LNotifications> {
                                 itemCount: events.length,
                                 itemBuilder: (context, index) {
                                   final item = events[index];
-                                  return _row(item.text, !item.isRead, () {
+                                  return _row(item.text, !item.isRead, () async {
                                     if (!_sameAccount ||
                                         item.recipientId != _uid) {
                                       return;
@@ -669,9 +690,27 @@ class _LNotificationsState extends State<LNotifications> {
                                     }
                                     final type = event.type;
                                     _readNotification(item);
-                                    if (type == 'account_approved') {
+                                    if (type == 'account_rejected' && _rejected) {
+                                      final resubmit = await showRejectionDialog(
+                                        context,
+                                        uid: item.recipientId,
+                                        service: _notificationService,
+                                        accent: _teal,
+                                      );
+                                      if (!resubmit || !context.mounted || !_rejected) return;
                                       Navigator.of(context).push(
                                         MaterialPageRoute<void>(
+                                          builder: (formContext) => LVerificationForm(
+                                            onSubmitted: () {
+                                              Navigator.of(formContext).pop();
+                                              if (mounted && _sameAccount) widget.onOpenHome?.call();
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    } else if (type == 'account_approved') {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<bool>(
                                           builder: (_) =>
                                               const LAccountVerification(),
                                         ),

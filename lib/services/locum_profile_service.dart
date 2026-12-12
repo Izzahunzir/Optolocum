@@ -10,7 +10,10 @@ import 'locum_profile_store.dart';
 
 class LocumProfileService {
   LocumProfileService._() {
-    _syncAccount(_auth.currentUser?.uid);
+    // The live status listener may already have loaded this account before
+    // the first profile screen opens. Only clear data for a different user.
+    _uid = _auth.currentUser?.uid;
+    _syncAccount(_uid);
     // App-lifetime subscription: also clear caches when no profile page is open.
     _auth.authStateChanges().listen((user) => _syncAccount(user?.uid));
   }

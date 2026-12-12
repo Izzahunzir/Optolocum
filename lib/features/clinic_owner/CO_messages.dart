@@ -286,7 +286,7 @@ class _COMessagesState extends State<COMessages> {
       onNotifications: () => Navigator.pop(context),
       onHome: () => Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute<void>(builder: (_) => const COMainPage()),
+        COMainPage.route(),
         (route) => route.isFirst,
       ),
       onProfile: () => Navigator.push(

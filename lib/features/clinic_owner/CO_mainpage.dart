@@ -12,8 +12,15 @@ import 'CO_locum_activity.dart';
 import 'CO_notifications.dart';
 import 'CO_postingjob.dart';
 
-/// Homepage for verified clinic owners. Pass false behind the verification prompt.
+/// Clinic owner homepage, including accounts awaiting review.
 class COMainPage extends StatefulWidget {
+  static const routeName = '/clinic/home';
+
+  static MaterialPageRoute<void> route() => MaterialPageRoute<void>(
+    settings: const RouteSettings(name: routeName),
+    builder: (_) => const COMainPage(),
+  );
+
   const COMainPage({
     super.key,
     this.isVerified,
@@ -251,7 +258,17 @@ class _COMainPageState extends State<COMainPage> {
                         ),
                       ),
                     )
-                  : const SizedBox.expand(),
+                  : Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          coVerificationStatus.value == COVerificationStatus.pending
+                              ? 'Your account verification is pending review. You can explore the app while you wait. Posting jobs and hiring require approval.'
+                              : 'Complete account verification to post jobs and hire locums.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),

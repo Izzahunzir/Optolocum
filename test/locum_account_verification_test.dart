@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Complete Your Profile'), findsNothing);
     locumVerificationStatus.value = LocumVerificationStatus.rejected;
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Complete Your Profile'));
+    await tester.tap(find.text('Resubmit Verification'));
     await tester.pumpAndSettle();
     expect(find.byType(LVerificationForm), findsOneWidget);
   });
