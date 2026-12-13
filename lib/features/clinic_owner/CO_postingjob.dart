@@ -1,3 +1,5 @@
+import '../../services/job_state.dart';
+import '../../services/job_expiry.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -47,6 +49,11 @@ class COJobPosting {
   final int applicantCount;
   final int vacancies;
   final String status;
+  String get displayPlace => switch (status) {
+    'deleted' => '$placeName (Deleted)',
+    'expired' => '$placeName (Expired)',
+    _ => placeName,
+  };
   bool get isAvailable => status == 'available';
 }
 
@@ -71,7 +78,7 @@ COJobPosting jobFromFirestore(Map<String, dynamic> data, {String? jobId}) {
 
   return COJobPosting(
     jobId: jobId,
-    status: data['status'] is String ? data['status'] as String : 'unknown',
+    status: jobStatus(data),
     createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     placeName: data['placeName'] as String,
     location: data['location'] as String,
@@ -224,11 +231,13 @@ class _COPostingJobState extends State<COPostingJob> {
                                 size: 20,
                               ),
                               SizedBox(width: 8),
-                              Text(
-                                'Job Added Successfully!',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF237F3A),
+                              Flexible(
+                                child: Text(
+                                  'Job Added Successfully!',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF237F3A),
+                                  ),
                                 ),
                               ),
                             ],
@@ -506,9 +515,7 @@ class COPostedJobCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       detail(
                         Icons.business_outlined,
-                        job.status == 'deleted'
-                            ? '${job.placeName} (Deleted)'
-                            : job.placeName,
+                        job.displayPlace,
                         centerVertically: true,
                       ),
                       const SizedBox(height: 6),
@@ -618,6 +625,7 @@ class _PostingFormState extends State<_PostingForm> {
   final _endText = TextEditingController();
   DateTime? _date;
   TimeOfDay? _start, _end;
+  static const _ownerBlue = Color(0xFF263C80);
   String _unit = 'Per hour';
   bool _saving = false;
   String? _saveError;
@@ -711,6 +719,7 @@ class _PostingFormState extends State<_PostingForm> {
     final now = DateUtils.dateOnly(DateTime.now());
     final selected = await showDatePicker(
       context: context,
+      helpText: 'Select the locum’s starting date',
       initialDate: _date ?? now,
       firstDate: now,
       lastDate: DateTime(now.year + 5),
@@ -770,6 +779,7 @@ class _PostingFormState extends State<_PostingForm> {
       await widget.jobService.createJob(
         placeName: posting.placeName,
         location: posting.location,
+        state: _values['State']!,
         role: posting.role,
         vacancies: posting.vacancies,
         jobDate: posting.date,
@@ -791,7 +801,9 @@ class _PostingFormState extends State<_PostingForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _saveError = error is FirebaseException && error.code == 'permission-denied'
+        _saveError = error is InvalidShiftStart
+            ? 'Choose a future shift start time (Malaysia time).'
+            : error is FirebaseException && error.code == 'permission-denied'
             ? 'Only active, verified Practice Owner accounts can post jobs. Check your verification or contact support.'
             : 'Failed to post job. Please try again.';
       });
@@ -838,6 +850,36 @@ class _PostingFormState extends State<_PostingForm> {
               section('1. Company Information'),
               field('Place Name'),
               field('Location', icon: Icons.location_on_outlined),
+              label(
+                'State',
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  menuMaxHeight: (MediaQuery.sizeOf(context).height * 0.4)
+                      .clamp(0.0, 208.0)
+                      .toDouble(),
+                  barrierDismissible: true,
+                  hint: const Text('Select state or federal territory'),
+                  dropdownColor: const Color(0xFFDDF0FF),
+                  iconEnabledColor: _ownerBlue,
+                  decoration: decoration(icon: Icons.map_outlined).copyWith(
+                    prefixIconColor: _ownerBlue,
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: _ownerBlue, width: 2),
+                    ),
+                  ),
+                  items: [
+                    for (final state in jobStates)
+                      DropdownMenuItem(value: state, child: Text(state)),
+                  ],
+                  style: const TextStyle(fontSize: 13, color: _ownerBlue),
+                  onChanged: _saving ? null : (_) {},
+                  onSaved: (value) => _values['State'] = value!,
+                  validator: (value) => value == null
+                      ? 'Select a state or federal territory'
+                      : null,
+                ),
+              ),
               section('2. Job Details'),
               field('Role'),
               field(
@@ -846,13 +888,14 @@ class _PostingFormState extends State<_PostingForm> {
                 type: TextInputType.number,
               ),
               label(
-                'Date',
+                'Starting Date (Locum)',
                 TextFormField(
                   controller: _dateText,
                   readOnly: true,
                   onTap: pickDate,
                   decoration: decoration(icon: Icons.calendar_today_outlined),
-                  validator: (_) => _date == null ? 'Select a date' : null,
+                  validator: (_) =>
+                      _date == null ? 'Select the locum’s starting date' : null,
                 ),
               ),
               Row(

@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/messaging_services.dart';
 import 'L_notifications.dart';
 
-enum LocumJobStatus { hired, pending, rejected, completed }
+enum LocumJobStatus { hired, pending, rejected, expired, completed }
 
 /// Update this list from the application service after a successful application.
 final locumJobApplications = ValueNotifier<List<LocumJobApplication>>([]);
@@ -112,6 +112,7 @@ class LJobStatus extends StatelessWidget {
 
                       final status = switch (data['status']) {
                         'hired' => LocumJobStatus.hired,
+                        'expired' => LocumJobStatus.expired,
                         'rejected' => LocumJobStatus.rejected,
                         'completed' => LocumJobStatus.completed,
                         _ => LocumJobStatus.pending,
@@ -331,6 +332,7 @@ class _ApplicationCard extends StatelessWidget {
     LocumJobStatus.hired => 'Hired',
     LocumJobStatus.pending => 'Pending',
     LocumJobStatus.rejected => 'Rejected',
+    LocumJobStatus.expired => 'Expired',
     LocumJobStatus.completed => 'Completed',
   };
 
@@ -344,6 +346,10 @@ class _ApplicationCard extends StatelessWidget {
       LocumJobStatus.pending => (
         const Color(0xFF987000),
         const Color(0xFFFFF0C5),
+      ),
+      LocumJobStatus.expired => (
+        const Color(0xFF9A4008),
+        const Color(0xFFFFEDD5),
       ),
       LocumJobStatus.rejected => (
         const Color(0xFFBF4141),

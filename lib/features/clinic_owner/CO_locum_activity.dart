@@ -1,3 +1,4 @@
+import '../../services/job_expiry.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -36,6 +37,7 @@ class COLocumApplication {
     this.reviewCount = 0,
     this.avatarUrl,
     this.isRejected = false,
+    this.isExpired = false,
   });
   final String id,
       jobId,
@@ -54,7 +56,7 @@ class COLocumApplication {
   final double? rating;
   final int reviewCount;
   final String? avatarUrl;
-  final bool isRejected;
+  final bool isRejected, isExpired;
 }
 
 class COLocumActivity extends StatelessWidget {
@@ -171,7 +173,7 @@ class COLocumActivity extends StatelessWidget {
                   final matchesStatus =
                       data['status'] == storedStatus ||
                       (status == COLocumActivityStatus.completed &&
-                          data['status'] == 'rejected');
+                          const {'rejected', 'expired'}.contains(data['status']));
 
                   final matchesJob = jobId == null || data['jobId'] == jobId;
 
@@ -387,6 +389,7 @@ class _FirestoreApplicationCard extends StatelessWidget {
         locumId: _text(data['locumId'], ''),
         status: status,
         isRejected: data['status'] == 'rejected',
+        isExpired: data['status'] == 'expired',
         appliedAt: appliedAt is Timestamp ? appliedAt.toDate() : null,
         timestamp: appliedAt is Timestamp
             ? 'Applied on ${localizations.formatMediumDate(appliedAt.toDate())}'
@@ -459,7 +462,7 @@ class _ApplicationCard extends StatelessWidget {
         throw Exception('This application is no longer pending.');
       }
 
-      if (job['status'] != 'available') {
+      if (jobStatus(job) != 'available') {
         throw Exception('This job is no longer available.');
       }
 
@@ -748,13 +751,25 @@ class _ApplicationCard extends StatelessWidget {
 
   void _showLocumDetails(BuildContext context) {
     final applicant = application;
+    final completions = FirebaseFirestore.instance
+        .collection('applications')
+        .doc(applicant.id)
+        .snapshots()
+        .map((snapshot) {
+          final data = snapshot.data();
+          final count = data?['locumsCompleted'];
+          if (data?['locumId'] != applicant.locumId ||
+              data?['clinicOwnerId'] != FirebaseAuth.instance.currentUser?.uid ||
+              count is! int || count < 0) return null;
+          return count;
+        });
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -766,6 +781,14 @@ class _ApplicationCard extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text('Full Name: ${applicant.name}'),
+              const SizedBox(height: 12),
+              StreamBuilder<int?>(
+                stream: completions,
+                builder: (context, snapshot) => Text(
+                  'Locums Completed: ${snapshot.data ?? '—'}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
               const SizedBox(height: 12),
               Text('Qualification: ${applicant.qualification}'),
               const SizedBox(height: 12),
@@ -936,8 +959,7 @@ class _ApplicationCard extends StatelessWidget {
 
                         const SizedBox(height: 3),
 
-                        // Rejected application status
-                        if (applicant.isRejected) ...[
+                        if (applicant.isRejected || applicant.isExpired) ...[
                           const SizedBox(height: 5),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -945,13 +967,13 @@ class _ApplicationCard extends StatelessWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.red.shade50,
+                              color: applicant.isExpired ? Colors.orange.shade50 : Colors.red.shade50,
                               borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
-                              'Rejected',
+                              applicant.isExpired ? 'Expired' : 'Rejected',
                               style: TextStyle(
-                                color: Colors.red.shade700,
+                                color: applicant.isExpired ? Colors.orange.shade900 : Colors.red.shade700,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -963,7 +985,7 @@ class _ApplicationCard extends StatelessWidget {
                         // Completed application status
                         if (applicant.status ==
                                 COLocumActivityStatus.completed &&
-                            !applicant.isRejected) ...[
+                            !applicant.isRejected && !applicant.isExpired) ...[
                           const SizedBox(height: 5),
                           Container(
                             padding: const EdgeInsets.symmetric(

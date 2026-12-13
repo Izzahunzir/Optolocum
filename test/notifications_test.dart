@@ -434,6 +434,40 @@ void main() {
     });
   }
 
+  testWidgets('locum expiry notice opens job status and marks as read', (tester) async {
+    var opened = false;
+    await tester.pumpWidget(MaterialApp(
+      home: LNotifications(onOpenJobStatus: () => opened = true),
+    ));
+    await tester.pumpAndSettle();
+    const message = 'Your application for Optometrist at Vision Care has expired '
+        'because the shift started before a hiring decision was made.';
+    db.emitApproval(text: message);
+    db.approval!['type'] = 'application_expired';
+    db.emitNotifications();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(message));
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+    expect(db.approval!['isRead'], isTrue);
+  });
+
+  testWidgets('owner can read a shift expiry notice', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: CONotifications()));
+    await tester.pumpAndSettle();
+    const message = 'Your job posting for Optometrist at Vision Care has expired '
+        'because the shift has started. It’s no longer accepting applications.';
+    db.emitApproval(text: message);
+    db.approval!['type'] = 'job_expired';
+    db.emitNotifications();
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications (1)'), findsOneWidget);
+    await tester.tap(find.text(message));
+    await tester.pumpAndSettle();
+    expect(db.approval!['isRead'], isTrue);
+    expect(find.text('Notifications (0)'), findsOneWidget);
+  });
+
   for (final (inbox, page) in const [
     (CONotifications(), COAccountVerification),
     (LNotifications(), LAccountVerification),

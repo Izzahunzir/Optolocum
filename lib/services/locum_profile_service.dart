@@ -30,6 +30,27 @@ class LocumProfileService {
     return _uid;
   }
 
+  Future<String?> fetchVerificationStatus() async {
+    final uid = currentUid;
+    if (uid == null) throw StateError('Please sign in again.');
+    final generation = _generation;
+    final profile = await _firestore.collection('locum_profiles')
+        .doc(uid).get(const GetOptions(source: Source.server));
+    _checkAccount(uid, generation);
+    if (!profile.exists) throw StateError('Account could not be confirmed.');
+    return profile.data()?['verificationStatus'] as String?;
+  }
+
+  Stream<int> watchCompletedLocums(String uid) => _firestore
+      .collection('applications')
+      .where('locumId', isEqualTo: uid)
+      .where('status', isEqualTo: 'completed')
+      .snapshots(includeMetadataChanges: true)
+      .where((snapshot) => _auth.currentUser?.uid == uid &&
+          !snapshot.metadata.isFromCache)
+      .map((snapshot) => snapshot.size)
+      .distinct();
+
   void _syncAccount(String? uid) {
     if (_uid == uid &&
         (locumProfileData.value == null ||

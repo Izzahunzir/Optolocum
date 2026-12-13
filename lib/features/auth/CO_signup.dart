@@ -1,3 +1,6 @@
+import 'signup_terms.dart';
+import 'signup_loading.dart';
+import 'signup_password.dart';
 import 'package:optolocum/services/auth_service.dart';
 import 'package:optolocum/services/practice_owner_profile_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -259,6 +262,7 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
               : TextCapitalization.none,
           textInputAction: TextInputAction.next,
           style: const TextStyle(fontSize: 14),
+          autovalidateMode: obscureText ? AutovalidateMode.onUserInteraction : null,
           validator: validator,
         ),
       ],
@@ -369,10 +373,10 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
                                     autofillHints: const [
                                       AutofillHints.newPassword,
                                     ],
-                                    validator: (value) =>
-                                        (value ?? '').length < 8
-                                        ? 'Use at least 8 characters'
-                                        : null,
+                                    validator: validateSignupPassword,
+                                  ),
+                                  SignupPasswordChecklist(
+                                    controller: passwordController,
                                   ),
                                   const Text(
                                     'Role',
@@ -406,7 +410,9 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
                                         ? 'Select your role'
                                         : null,
                                   ),
-                                  const SizedBox(height: 32),
+                                  const SizedBox(height: 8),
+                                  const SignupTerms(color: _blue),
+                                  const SizedBox(height: 24),
                                   ElevatedButton(
                                     onPressed: _isSubmitting ? null : _submit,
                                     style: ElevatedButton.styleFrom(
@@ -438,6 +444,8 @@ class _CompanyOwnerSignupPageState extends State<CompanyOwnerSignupPage> {
               child: const CompanyOwnerBackButton(),
             ),
           ),
+          if (_isSubmitting)
+            const Positioned.fill(child: SignupLoading(color: _blue)),
         ],
       ),
     );

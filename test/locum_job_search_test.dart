@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:optolocum/services/job_state.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +26,28 @@ class _Snapshot extends Fake implements QuerySnapshot<Map<String, dynamic>> {
 }
 
 void main() {
+  test(
+    'state filter groups addresses and localities without guessing unknowns',
+    () {
+      expect(jobStates.toSet().length, 16);
+      for (final location in [
+        'Shah Alam',
+        'PJ',
+        'Petaling Jaya, SELANGOR',
+        'Klang',
+      ]) {
+        expect(jobState({'location': location}), 'Selangor');
+      }
+      expect(
+        jobState({'location': 'Jalan Perak, 50450 Kuala Lumpur'}),
+        'Kuala Lumpur',
+      );
+      expect(jobState({'location': 'Bayan Lepas, Pulau Pinang'}), 'Penang');
+      expect(jobState({'location': 'Central Mall'}), isNull);
+      expect(jobState({'state': 'Sabah', 'location': 'Central Mall'}), 'Sabah');
+    },
+  );
+
   testWidgets('only available jobs appear and deletion updates immediately', (
     tester,
   ) async {
@@ -46,7 +70,7 @@ void main() {
     expect(find.byType(LocumJobCard), findsNothing);
     expect(find.text('No jobs available'), findsOneWidget);
   });
-  testWidgets('Locum search combines with location and clears correctly', (
+  testWidgets('Locum search combines with state and clears correctly', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -58,7 +82,8 @@ void main() {
                 'status': 'available',
                 'role': 'Optometrist',
                 'placeName': 'Vision Clinic',
-                'location': 'Johor',
+                'location': 'Central Mall',
+                'state': 'Johor',
               }),
               _Document('2', {
                 'status': 'available',
@@ -78,9 +103,13 @@ void main() {
     await tester.enterText(find.byType(TextField), '  CLINIC  ');
     await tester.pumpAndSettle();
     expect(find.byType(LocumJobCard), findsNWidgets(2));
-    await tester.ensureVisible(find.byTooltip('Filter jobs'));
-    await tester.tap(find.byTooltip('Filter jobs'));
+    await tester.ensureVisible(find.byTooltip('Filter by state'));
+    await tester.tap(find.byTooltip('Filter by state'));
     await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(PopupMenuItem<String>, 'Central Mall'),
+      findsNothing,
+    );
     await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Johor'));
     await tester.pumpAndSettle();
     expect(find.byType(LocumJobCard), findsOneWidget);
