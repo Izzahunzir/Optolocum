@@ -1,3 +1,4 @@
+import '../../services/job_expiry.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -129,7 +130,7 @@ class _LNotificationsState extends State<LNotifications> {
                 final job = doc.data();
                 final postedAt = job['createdAt'];
                 if (!doc.metadata.hasPendingWrites &&
-                    job['status'] == 'available' &&
+                    jobStatus(job) == 'available' &&
                     postedAt is Timestamp &&
                     (joinedAt == null ||
                         !postedAt.toDate().isBefore(joinedAt))) {
@@ -719,6 +720,7 @@ class _LNotificationsState extends State<LNotifications> {
                                       DefaultTabController.of(context)
                                           .animateTo(1);
                                     } else if (type == 'application_approved' ||
+                                        type == 'application_expired' ||
                                         type == 'application_rejected') {
                                       widget.onOpenJobStatus?.call();
                                     }

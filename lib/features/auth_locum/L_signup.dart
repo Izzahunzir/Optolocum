@@ -1,3 +1,6 @@
+import '../auth/signup_terms.dart';
+import '../auth/signup_loading.dart';
+import '../auth/signup_password.dart';
 import 'package:optolocum/services/auth_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -172,6 +175,7 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
               : TextCapitalization.none,
           textInputAction: TextInputAction.next,
           style: const TextStyle(fontSize: 14),
+          autovalidateMode: obscureText ? AutovalidateMode.onUserInteraction : null,
           validator: validator,
           onSaved: label == 'Full Name'
               ? (value) => _fullName = (value ?? '').trim()
@@ -285,96 +289,14 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
                                     autofillHints: const [
                                       AutofillHints.newPassword,
                                     ],
-                                    validator: (value) =>
-                                        (value ?? '').length < 8
-                                        ? 'Use at least 8 characters'
-                                        : null,
+                                    validator: validateSignupPassword,
                                   ),
-                                  FormField<bool>(
-                                    initialValue: false,
-                                    validator: (value) => value == true ? null : 'Please accept the terms and privacy policy',
-                                    builder: (field) => Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Checkbox(
-                                              value: field.value ?? false,
-                                              activeColor: _teal,
-                                              onChanged: (value) =>
-                                                  field.didChange(value),
-                                            ),
-                                            Expanded(
-                                              child: Wrap(
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                children: [
-                                                  const Text(
-                                                    'I have read all the ',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                    ),
-                                                  ),
-                                                  TextButton(
-                                                    onPressed: () => showDialog<void>(
-                                                      context: context,
-                                                      builder: (context) =>
-                                                          AlertDialog(
-                                                            title: const Text(
-                                                              'Terms & Privacy Policy',
-                                                            ),
-                                                            content: const Text(
-                                                              'Terms and privacy policy content is not available yet.',
-                                                            ),
-                                                            actions: [
-                                                              TextButton(
-                                                                onPressed: () =>
-                                                                    Navigator.of(
-                                                                      context,
-                                                                    ).pop(),
-                                                                child:
-                                                                    const Text(
-                                                                      'Close',
-                                                                    ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                    ),
-                                                    style: TextButton.styleFrom(
-                                                      foregroundColor:
-                                                          Colors.black,
-                                                      padding: EdgeInsets.zero,
-                                                    ),
-                                                    child: const Text(
-                                                      'Terms & Privacy Policy',
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        decoration:
-                                                            TextDecoration
-                                                                .underline,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        if (field.hasError)
-                                          Text(
-                                            field.errorText!,
-                                            style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .error,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
+                                  SignupPasswordChecklist(
+                                    controller: passwordController,
+                                  ),
+                                  const SignupTerms(
+                                    color: _teal,
+                                    prompt: 'I have read all the ',
                                   ),
                                   const SizedBox(height: 24),
                                   ElevatedButton(
@@ -432,6 +354,8 @@ class _LocumSignupPageState extends State<LocumSignupPage> {
               child: const CompanyOwnerBackButton(),
             ),
           ),
+          if (_isSubmitting)
+            const Positioned.fill(child: SignupLoading(color: _teal)),
         ],
       ),
     );

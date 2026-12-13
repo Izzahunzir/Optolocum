@@ -38,6 +38,8 @@ void main() {
       verificationStatus: 'approved',
     );
     when(() => profiles.currentUid).thenReturn('user');
+    when(() => profiles.watchCompletedLocums('user'))
+        .thenAnswer((_) => Stream.value(3));
     when(() => profiles.authStateChanges).thenAnswer((_) => Stream.value(null));
     when(() => profiles.load('user')).thenAnswer((_) async {
       locumProfileData.value = profile;

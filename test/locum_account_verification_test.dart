@@ -20,6 +20,8 @@ void main() {
       documents: [],
     );
     when(() => service.currentUid).thenReturn('user');
+    when(() => service.watchCompletedLocums('user'))
+        .thenAnswer((_) => Stream.value(3));
     when(() => service.authStateChanges).thenAnswer((_) => Stream.value(null));
     when(() => service.load('user')).thenAnswer((_) async {
       locumProfileData.value = profile;

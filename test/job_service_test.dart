@@ -55,9 +55,10 @@ void main() {
       final id = await JobService(firestore: firestore, auth: auth).createJob(
         placeName: 'Vision Care Clinic',
         location: 'Central Mall',
+        state: 'Selangor',
         role: 'Optometrist',
         vacancies: 2,
-        jobDate: DateTime(2026, 12, 1),
+        jobDate: DateTime(2099, 12, 1),
         startTime: '09:00',
         endTime: '17:00',
         payRate: 65,
@@ -74,7 +75,9 @@ void main() {
       expect(data['clinicOwnerId'], 'owner-1');
       expect(data['placeName'], 'Vision Care Clinic');
       expect(data['vacancies'], 2);
-      expect(data['jobDate'], Timestamp.fromDate(DateTime(2026, 12, 1)));
+      expect(data['state'], 'Selangor');
+      expect(data['location'], 'Central Mall');
+      expect(data['jobDate'], Timestamp.fromDate(DateTime(2099, 12, 1)));
       expect(data['payRateUnit'], 'per_hour');
       expect(data['status'], 'available');
       expect(data['createdAt'], isA<FieldValue>());
@@ -89,9 +92,10 @@ void main() {
       JobService(firestore: _Firestore(), auth: auth).createJob(
         placeName: 'Clinic',
         location: 'City',
+        state: 'Johor',
         role: 'Optometrist',
         vacancies: 1,
-        jobDate: DateTime(2026, 12, 1),
+        jobDate: DateTime(2099, 12, 1),
         startTime: '09:00',
         endTime: '17:00',
         payRate: 65,

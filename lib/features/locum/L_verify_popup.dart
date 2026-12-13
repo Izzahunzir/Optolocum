@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:optolocum/services/locum_profile_service.dart';
@@ -31,14 +30,8 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
   bool _prompted = false;
 
   Future<String?> _loadStatus() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw StateError('Please sign in again.');
-    final profile = await FirebaseFirestore.instance.collection('locum_profiles')
-        .doc(user.uid).get(const GetOptions(source: Source.server));
-    if (FirebaseAuth.instance.currentUser?.uid != user.uid || !profile.exists) {
-      throw StateError('Account could not be confirmed.');
-    }
-    return profile.data()?['verificationStatus'] as String?;
+    final service = widget.profileService ?? LocumProfileService.instance;
+    return service.fetchVerificationStatus();
   }
 
   @override

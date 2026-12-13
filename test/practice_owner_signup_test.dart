@@ -14,12 +14,26 @@ void main() {
     expect(find.text('Enter a valid phone number'), findsOneWidget);
     expect(find.text('Select your role'), findsOneWidget);
 
+    expect(
+      find.text('Please accept the terms and privacy policy'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Terms & Privacy Policy'));
+    await tester.tap(find.text('Terms & Privacy Policy'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     final values = [
       'Test Owner',
       'owner@example.com',
       '+60123456789',
-      'testpass123',
+      'Signup@123',
     ];
     for (var index = 0; index < values.length; index++) {
       await tester.ensureVisible(fields.at(index));

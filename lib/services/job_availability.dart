@@ -1,3 +1,5 @@
+import 'job_expiry.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -21,15 +23,18 @@ class _JobAvailabilityState extends State<JobAvailability> {
   Stream<String> _watch() {
     if (widget.statusStream != null) return widget.statusStream!;
     try {
-      return FirebaseFirestore.instance
+      final snapshots = FirebaseFirestore.instance
           .collection('job_postings')
           .doc(widget.jobId)
-          .snapshots(includeMetadataChanges: true)
-          .map(
-            (snapshot) => snapshot.metadata.isFromCache
-                ? 'unknown'
-                : snapshot.data()?['status']?.toString() ?? 'unknown',
-          );
+          .snapshots(includeMetadataChanges: true);
+      return atShiftStarts(
+        snapshots,
+        (snapshot) => [if (snapshot.exists) snapshot.data()!],
+      ).map(
+        (snapshot) => snapshot.metadata.isFromCache
+            ? 'unknown'
+            : jobStatus(snapshot.data() ?? {}),
+      );
     } catch (_) {
       return Stream.value('unknown');
     }

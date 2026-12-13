@@ -1,3 +1,5 @@
+import '../../services/job_state.dart';
+import '../../services/job_expiry.dart';
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -45,7 +47,6 @@ class _LMainPageState extends State<LMainPage> {
   String _filter = 'All jobs';
   final _search = TextEditingController();
   late final _jobsStream = widget.jobsStream ?? JobService().getAvailableJobs();
-  List<String> _locations = const [];
 
   @override
   void dispose() {
@@ -160,11 +161,11 @@ class _LMainPageState extends State<LMainPage> {
                               icon: const Icon(Icons.search),
                             ),
                             PopupMenuButton<String>(
-                              tooltip: 'Filter jobs',
+                              tooltip: 'Filter by state',
                               initialValue: _filter,
                               onSelected: (value) =>
                                   setState(() => _filter = value),
-                              itemBuilder: (_) => ['All jobs', ..._locations]
+                              itemBuilder: (_) => ['All jobs', ...jobStates]
                                   .map(
                                     (value) => PopupMenuItem(
                                       value: value,
@@ -219,32 +220,14 @@ class _LMainPageState extends State<LMainPage> {
                             // historical postings. Re-evaluate on every snapshot.
                             final allJobs = snapshot.data!.docs
                                 .where(
-                                  (doc) => doc.data()['status'] == 'available',
+                                  (doc) => jobStatus(doc.data()) == 'available',
                                 )
                                 .toList();
-                            _locations =
-                                allJobs
-                                    .map(
-                                      (doc) => (doc.data()['location'] ?? '')
-                                          .toString()
-                                          .trim(),
-                                    )
-                                    .where(
-                                      (location) =>
-                                          location.isNotEmpty &&
-                                          location != 'All jobs',
-                                    )
-                                    .toSet()
-                                    .toList()
-                                  ..sort();
                             final query = _search.text.trim().toLowerCase();
                             final jobs = allJobs.where((doc) {
                               final job = doc.data();
                               return (_filter == 'All jobs' ||
-                                      (job['location'] ?? '')
-                                              .toString()
-                                              .trim() ==
-                                          _filter) &&
+                                      jobState(job) == _filter) &&
                                   [
                                     'role',
                                     'placeName',

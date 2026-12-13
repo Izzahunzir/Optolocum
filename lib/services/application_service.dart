@@ -1,3 +1,4 @@
+import 'job_expiry.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -195,7 +196,7 @@ class ApplicationService {
 
       final job = jobSnapshot.data()!;
 
-      if (job['status'] != 'available') {
+      if (jobStatus(job) != 'available') {
         throw Exception('This job is no longer available.');
       }
 

@@ -360,9 +360,7 @@ class _COMainPageState extends State<COMainPage> {
         .where(
           (job) => [
             job.role,
-            job.status == 'deleted'
-                ? '${job.placeName} (Deleted)'
-                : job.placeName,
+            job.displayPlace,
             job.location,
             job.description,
             job.contactPerson,

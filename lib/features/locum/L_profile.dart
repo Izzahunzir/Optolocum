@@ -18,7 +18,6 @@ class LProfile extends StatefulWidget {
     required this.onSavedJobs,
     this.onVerifiedSubmission,
     this.name = 'Locum',
-    this.shiftHours = 0,
     this.profileService,
     this.pickDocument,
   });
@@ -28,7 +27,6 @@ class LProfile extends StatefulWidget {
   final VoidCallback onContactUs;
   final VoidCallback onSavedJobs;
   final String name;
-  final int shiftHours;
   final LocumProfileService? profileService;
   final Future<XFile?> Function()? pickDocument;
 
@@ -39,6 +37,7 @@ class LProfile extends StatefulWidget {
 class _LProfileState extends State<LProfile> {
   late final _service = widget.profileService ?? LocumProfileService.instance;
   StreamSubscription<dynamic>? _authSubscription;
+  Stream<int>? _completed;
   bool _loading = true;
   String? _error;
   int _request = 0;
@@ -53,6 +52,7 @@ class _LProfileState extends State<LProfile> {
     final request = ++_request;
     final uid = _service.currentUid;
     setState(() {
+      _completed = uid == null ? null : _service.watchCompletedLocums(uid);
       _loading = true;
       _error = null;
     });
@@ -146,6 +146,7 @@ class _LProfileState extends State<LProfile> {
             ),
             const SizedBox(height: 24),
             Container(
+              constraints: const BoxConstraints(minHeight: 88),
               padding: const EdgeInsets.symmetric(vertical: 16),
               decoration: BoxDecoration(
                 color: _card,
@@ -156,7 +157,7 @@ class _LProfileState extends State<LProfile> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Current\nShift Hours',
+                        'Locums Completed',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 18),
                       ),
@@ -167,12 +168,17 @@ class _LProfileState extends State<LProfile> {
                       width: 1,
                     ),
                     Expanded(
-                      child: Text(
-                        '${widget.shiftHours} hours',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
+                      child: StreamBuilder<int>(
+                        key: ValueKey(_service.currentUid),
+                        stream: _completed,
+                        builder: (context, snapshot) => Text(
+                          snapshot.data?.toString() ?? '—',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: _teal,
+                          ),
                         ),
                       ),
                     ),
@@ -180,7 +186,7 @@ class _LProfileState extends State<LProfile> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 36),
             _option(
               'Account Verification',
               Icons.how_to_reg,

@@ -1,3 +1,4 @@
+import 'package:optolocum/features/clinic_owner/CO_verification_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -27,6 +28,12 @@ COJobPosting _posting() => COJobPosting(
 );
 
 void main() {
+  setUp(() {
+    final previous = coVerificationStatus.value;
+    coVerificationStatus.value = COVerificationStatus.approved;
+    addTearDown(() => coVerificationStatus.value = previous);
+  });
+
   setUpAll(() {
     registerFallbackValue(DateTime(2026));
   });
@@ -36,7 +43,7 @@ void main() {
       'placeName': 'Vision Care Clinic',
       'location': 'Central Mall',
       'role': 'Optometrist',
-      'jobDate': Timestamp.fromDate(DateTime(2026, 12, 1)),
+      'jobDate': Timestamp.fromDate(DateTime.now().add(const Duration(days: 2))),
       'startTime': '09:05',
       'endTime': '17:30',
       'payRate': 65,
@@ -57,11 +64,16 @@ void main() {
   testWidgets('Successful form submission persists before showing success', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(375, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final service = _JobService();
     when(
       () => service.createJob(
         placeName: any(named: 'placeName'),
         location: any(named: 'location'),
+        state: any(named: 'state'),
         role: any(named: 'role'),
         vacancies: any(named: 'vacancies'),
         jobDate: any(named: 'jobDate'),
@@ -86,6 +98,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Create Job Posting'));
     await tester.tap(find.text('Create Job Posting'));
+    await tester.pumpAndSettle();
+    final state = find.byType(DropdownButtonFormField<String>).first;
+    await tester.ensureVisible(state);
+    await tester.pumpAndSettle();
+    await tester.tap(state);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(state, findsOneWidget);
+    expect(tester.state<FormFieldState<String>>(state).value, isNull);
+    await tester.tap(state);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Johor').last);
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     final values = {
@@ -127,6 +152,7 @@ void main() {
       () => service.createJob(
         placeName: 'Vision Care Clinic',
         location: 'Central Mall',
+        state: 'Johor',
         role: 'Optometrist',
         vacancies: 2,
         jobDate: any(named: 'jobDate'),
@@ -160,12 +186,15 @@ void main() {
     await tester.ensureVisible(find.text('Post Job'));
     await tester.tap(find.text('Post Job'));
     await tester.pumpAndSettle();
-    expect(find.text('Select a date'), findsOneWidget);
+    expect(find.text('Starting Date (Locum)'), findsOneWidget);
+    expect(find.text('Select the locum’s starting date'), findsOneWidget);
+    expect(find.text('Select a state or federal territory'), findsOneWidget);
     expect(find.text('Select start time'), findsOneWidget);
     verifyNever(
       () => service.createJob(
         placeName: any(named: 'placeName'),
         location: any(named: 'location'),
+        state: any(named: 'state'),
         role: any(named: 'role'),
         vacancies: any(named: 'vacancies'),
         jobDate: any(named: 'jobDate'),

@@ -16,15 +16,19 @@ void main() {
     );
     await tester.pumpWidget(const MaterialApp(home: CompanyOwnerSignupPage()));
     final fields = find.byType(TextFormField);
-    for (final (i, value) in ['Synthetic Owner', 'owner@example.invalid', '0123456789', 'synthetic-password'].indexed) {
+    for (final (i, value) in ['Synthetic Owner', 'owner@example.invalid', '0123456789', 'Signup@123'].indexed) {
       await tester.ensureVisible(fields.at(i));
       await tester.enterText(fields.at(i), value);
+      await tester.pumpAndSettle();
     }
     final dropdown = find.byType(DropdownButtonFormField<String>);
     await tester.ensureVisible(dropdown);
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manager').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Sign Up'));
     await tester.tap(find.text('Sign Up'));
