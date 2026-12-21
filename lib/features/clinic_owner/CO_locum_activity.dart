@@ -143,7 +143,7 @@ class COLocumActivity extends StatelessWidget {
               dividerColor: Colors.transparent,
               tabs: [
                 Tab(text: 'Pending'),
-                Tab(text: 'Current'),
+                Tab(text: 'Active'),
                 Tab(text: 'Completed'),
               ],
             ),
