@@ -129,14 +129,14 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                         foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(46),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.of(dialogContext).pop();
                         if (!mounted || service.currentUid != uid ||
                             locumVerificationStatus.value != LocumVerificationStatus.unverified) {
                           return;
                         }
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
+                        final returnToPrompt = await Navigator.of(context).push(
+                          MaterialPageRoute<bool>(
                             builder: (_) => LVerificationForm(
                               displayName: widget.displayName,
                               signupEmail: widget.signupEmail,
@@ -150,6 +150,9 @@ class _LVerifyPopupState extends State<LVerifyPopup> {
                             ),
                           ),
                         );
+                        if (returnToPrompt == true && mounted && service.currentUid == uid) {
+                          _showPrompt();
+                        }
                       },
                       child: const Text('Verify Now'),
                     ),
