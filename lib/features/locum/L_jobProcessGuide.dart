@@ -24,23 +24,7 @@ class LJobProcessGuide extends StatelessWidget {
       'Once accepted, mark your calendar and be prepared for the job.',
     ),
     (
-      '4. 📲 Clock In via the App',
-      'On the job day, open the app and clock in once you arrive.',
-    ),
-    (
-      '5. 🕘 Clock Out When Done',
-      'After your shift ends, remember to clock out via the app.',
-    ),
-    (
-      '6. 🌟 Leave a Review',
-      'Share feedback about the clinic/employer after your session.',
-    ),
-    (
-      '7. 💰 Wait for Payment',
-      'Our OptoLocum team will process and transfer your payment shortly.',
-    ),
-    (
-      '8. 🚀 Grow Your Profile',
+      '4. 🚀 Grow Your Profile',
       'The more you work and review, the stronger your profile becomes.',
     ),
   ];

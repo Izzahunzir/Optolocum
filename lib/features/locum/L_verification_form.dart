@@ -371,7 +371,9 @@ class _LVerificationFormState extends State<LVerificationForm> {
             : () {
                 if (_uploadStep) {
                   setState(() => _uploadStep = false);
-                } else if (!widget.mandatory) {
+                } else if (widget.mandatory) {
+                  Navigator.of(context).pop(true);
+                } else {
                   Navigator.of(context).maybePop();
                 }
               },
